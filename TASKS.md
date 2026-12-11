@@ -1,6 +1,6 @@
 # План копирования: `ai-for-developers-project-386` → `ai-for-developers-project-387`
 
-Статус: `в работе` — этапы 1–6 выполнены, этап 7 впереди
+Статус: `готово` — все этапы выполнены
 Источник: `https://github.com/krasotun/ai-for-developers-project-386` (`main`, коммит `8781ad5`)
 Цель: `https://github.com/krasotun/ai-for-developers-project-387`
 
@@ -113,10 +113,10 @@ git push origin main
 
 ## 7. Зелёный CI
 
-- [ ] Дождаться завершения `ci`.
-- [ ] Дождаться завершения `hexlet-check`.
-- [ ] Исправить падения отдельными коммитами `fix(ci): ...`, `docs(readme): ...` и т.п.
-- [ ] Повторять до зелёного результата.
+- [x] Дождаться завершения `ci`.
+- [x] Дождаться завершения `hexlet-check`.
+- [x] Исправить падения отдельными коммитами `fix(ci): ...`, `docs(readme): ...` и т.п.
+- [x] Повторять до зелёного результата.
 
 ```bash
 gh run list --repo krasotun/ai-for-developers-project-387 --limit 5
@@ -131,7 +131,7 @@ gh run watch <run-id> --repo krasotun/ai-for-developers-project-387 --exit-statu
 - [x] В README есть ссылки на спецификацию #4 и решения #5–#10.
 - [x] Трекер в `AGENTS.md` и `docs/agents/issue-tracker.md` указывает на `387`.
 - [x] `mise run check` и `frontend:e2e` проходят локально.
-- [ ] `ci` и `hexlet-check` в GitHub Actions зелёные.
+- [x] `ci` и `hexlet-check` в GitHub Actions зелёные.
 - [x] `.idea/` не закоммичен.
 
 ## Принятые допущения
