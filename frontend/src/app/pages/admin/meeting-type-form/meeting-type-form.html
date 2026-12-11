@@ -1,0 +1,49 @@
+<form class="meeting-type-form" (submit)="save($event)">
+  <div class="field">
+    <label for="meeting-type-id">{{ 'admin.id' | translate }}</label>
+    <input id="meeting-type-id" pInputText autocomplete="off" [formField]="meetingTypeForm.id" />
+  </div>
+
+  <div class="field">
+    <label for="meeting-type-name">{{ 'admin.name' | translate }}</label>
+    <input
+      id="meeting-type-name"
+      pInputText
+      autocomplete="off"
+      [formField]="meetingTypeForm.name"
+    />
+  </div>
+
+  <div class="field">
+    <label for="meeting-type-description">{{ 'admin.description' | translate }}</label>
+    <textarea
+      id="meeting-type-description"
+      pTextarea
+      rows="3"
+      [formField]="meetingTypeForm.description"
+    ></textarea>
+  </div>
+
+  <div class="field">
+    <label for="meeting-type-duration">{{ 'admin.duration' | translate }}</label>
+    <input
+      id="meeting-type-duration"
+      pInputText
+      type="number"
+      step="1"
+      [formField]="meetingTypeForm.durationMinutes"
+    />
+  </div>
+
+  <button pButton type="submit" [disabled]="saving()">{{ 'admin.create' | translate }}</button>
+</form>
+
+@if (saved(); as created) {
+  <p role="status">
+    {{ 'admin.saved' | translate: { name: created.name, minutes: created.durationMinutes } }}
+  </p>
+}
+
+@if (error(); as key) {
+  <p role="alert">{{ key | translate }}</p>
+}

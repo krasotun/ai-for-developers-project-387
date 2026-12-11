@@ -1,0 +1,5 @@
+# Hexlet maintains this workflow; only its action pins are accepted.
+paths:
+  .github/workflows/hexlet-check.yml:
+    ignore:
+      - unpinned-uses

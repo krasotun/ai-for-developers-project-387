@@ -1,0 +1,27 @@
+@if (calendar.catalog.isLoading()) {
+  <p role="status">{{ 'booking.loading' | translate }}</p>
+} @else if (calendar.catalog.error()) {
+  <p role="alert">{{ 'booking.catalogError' | translate }}</p>
+} @else if (calendar.catalog.hasValue()) {
+  <ul class="catalog">
+    @for (meetingType of calendar.catalog.value(); track meetingType.id) {
+      <li>
+        <h2>{{ meetingType.name }}</h2>
+        <p>{{ meetingType.description }}</p>
+        <p>{{ 'booking.duration' | translate: { minutes: meetingType.durationMinutes } }}</p>
+        <button
+          pButton
+          type="button"
+          [attr.aria-label]="'booking.chooseType' | translate: { name: meetingType.name }"
+          [attr.aria-pressed]="calendar.meetingTypeId() === meetingType.id"
+          [disabled]="calendar.saving()"
+          (click)="calendar.selectType(meetingType.id)"
+        >
+          {{ 'booking.choose' | translate }}
+        </button>
+      </li>
+    } @empty {
+      <li>{{ 'booking.emptyCatalog' | translate }}</li>
+    }
+  </ul>
+}

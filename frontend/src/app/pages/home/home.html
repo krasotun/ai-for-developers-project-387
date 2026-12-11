@@ -1,0 +1,16 @@
+<section class="hero">
+  <div class="hero-intro">
+    <p-tag [value]="'home.badge' | translate" />
+    <h1>{{ 'home.title' | translate }}</h1>
+    <p class="lead">{{ 'home.lead' | translate }}</p>
+    <a pButton routerLink="/booking">{{ 'home.cta' | translate }}</a>
+  </div>
+  <p-card class="features-card">
+    <h2>{{ 'home.featuresTitle' | translate }}</h2>
+    <ul class="features-list">
+      <li>{{ 'home.features.choose' | translate }}</li>
+      <li>{{ 'home.features.confirm' | translate }}</li>
+      <li>{{ 'home.features.manage' | translate }}</li>
+    </ul>
+  </p-card>
+</section>

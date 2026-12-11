@@ -1,0 +1,4 @@
+title = "Calendar project secret scanning"
+
+[extend]
+useDefault = true

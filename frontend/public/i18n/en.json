@@ -1,0 +1,52 @@
+{
+  "header": {
+    "booking": "Book a call",
+    "admin": "Admin"
+  },
+  "home": {
+    "badge": "Quick call booking",
+    "title": "Calendar",
+    "lead": "Book a meeting in a minute: pick an event type and a time that works for you.",
+    "cta": "Book a call",
+    "featuresTitle": "Features",
+    "features": {
+      "choose": "Choose an event type and a convenient time.",
+      "confirm": "Fast booking with confirmation and additional notes.",
+      "manage": "Manage meeting types and see upcoming bookings in the admin area."
+    }
+  },
+  "booking": {
+    "title": "Book a call",
+    "loading": "Loading…",
+    "catalogError": "Could not load meeting types.",
+    "emptyCatalog": "No meeting types are available yet.",
+    "duration": "{{minutes}} min",
+    "choose": "Choose",
+    "chooseType": "Choose {{name}}",
+    "chooseSlot": "Choose a date and time",
+    "date": "Date",
+    "timeZone": "Moscow time ({{zone}})",
+    "slotsError": "Could not load available slots.",
+    "emptySlots": "There are no available slots on this date."
+  },
+  "admin": {
+    "title": "Admin",
+    "profile": "Profile: calendar owner",
+    "id": "Identifier",
+    "name": "Name",
+    "description": "Description",
+    "duration": "Duration (minutes)",
+    "create": "Create meeting type",
+    "saved": "Created meeting type “{{name}}” — {{minutes}} min.",
+    "duplicate": "This identifier is already in use. Choose another one.",
+    "invalid": "Complete all fields and enter a positive whole number of minutes.",
+    "failed": "Could not save the meeting type. Please try again.",
+    "upcoming": {
+      "title": "Upcoming bookings",
+      "loading": "Loading bookings…",
+      "failed": "Could not load upcoming bookings.",
+      "empty": "There are no upcoming bookings.",
+      "timeZone": "Moscow time"
+    }
+  }
+}

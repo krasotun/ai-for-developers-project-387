@@ -1,0 +1,3 @@
+[files]
+# Generated package metadata includes checksums and third-party names.
+extend-exclude = ["frontend/package-lock.json", "mise.lock"]

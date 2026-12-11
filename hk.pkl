@@ -1,0 +1,44 @@
+amends "package://github.com/jdx/hk/releases/download/v2.14.0/hk@2.14.0#/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    stash = "git"
+    steps {
+      ["prettier"] {
+        dir = "frontend"
+        check = "./node_modules/.bin/prettier --check --ignore-unknown -- {{files}}"
+      }
+      ["eslint"] {
+        dir = "frontend"
+        glob = List("**/*.ts", "**/*.html")
+        check = "./node_modules/.bin/eslint -- {{files}}"
+      }
+      ["dotnet-format"] {
+        dir = "backend"
+        glob = "**/*.cs"
+        check = "dotnet format Backend.sln --verify-no-changes --no-restore --include {{files}}"
+      }
+      ["typos"] {
+        exclude = List("frontend/package-lock.json", "mise.lock")
+        check = "typos -- {{files}}"
+      }
+      ["betterleaks"] {
+        check = "betterleaks git --staged --config .betterleaks.toml --redact"
+      }
+    }
+  }
+  ["commit-msg"] {
+    steps {
+      ["commitlint"] {
+        check = "frontend/node_modules/.bin/commitlint --config frontend/commitlint.config.mjs --edit {{commit_msg_file}}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["check"] {
+        check = "mise run check"
+      }
+    }
+  }
+}

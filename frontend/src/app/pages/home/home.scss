@@ -1,0 +1,44 @@
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3rem;
+  align-items: start;
+  padding: 3rem 0;
+}
+
+.hero-intro h1 {
+  margin: 1rem 0;
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.lead {
+  max-width: 32rem;
+  margin: 0 0 1.5rem;
+  color: var(--p-text-muted-color);
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.features-card h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+
+.features-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--p-text-muted-color);
+  line-height: 1.6;
+}
+
+.features-list li + li {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

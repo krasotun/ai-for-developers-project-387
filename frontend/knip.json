@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
+  "entry": ["src/**/*.spec.ts", "src/testing/setup.ts", "e2e/**/*.spec.ts"],
+  "project": ["src/**/*.ts", "e2e/**/*.ts"],
+  "angular": true
+}

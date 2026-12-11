@@ -1,0 +1,2 @@
+# Report all known vulnerabilities in the frontend lockfile.
+IgnoredVulns = []

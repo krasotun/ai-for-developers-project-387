@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "commandRunner": {
+    "command": "npm test -- --no-watch --no-progress"
+  },
+  "coverageAnalysis": "off",
+  "allowEmpty": true,
+  "concurrency": 2,
+  "reporters": ["clear-text", "progress"],
+  "thresholds": { "break": 60 }
+}

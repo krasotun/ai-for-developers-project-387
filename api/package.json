@@ -1,0 +1,10 @@
+{
+  "name": "calendar-api-contract",
+  "private": true,
+  "devDependencies": {
+    "@typespec/compiler": "1.18.0",
+    "@typespec/http": "1.18.0",
+    "@typespec/openapi3": "1.18.0",
+    "ng-openapi-gen": "1.1.0"
+  }
+}

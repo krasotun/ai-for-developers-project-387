@@ -1,0 +1,247 @@
+[settings]
+lockfile = true
+experimental = true
+idiomatic_version_file_enable_tools = ["dotnet"]
+
+[tools]
+dotnet = "10"
+node = "24"
+rumdl = "0.3.9"
+typos = "1.52.2"
+hk = "2.14.0"
+betterleaks = "1.9.0"
+"aqua:jdx/jactionlint" = "2.7.0"
+osv-scanner = "2.7.1"
+pitchfork = "2.36.0"
+vacuum = "0.43.0"
+"aqua:quarylabs/sqruff" = "0.44.0"
+uv = "0.13.10"
+
+[tools."github:oasdiff/oasdiff"]
+version = "1.41.0"
+platforms.linux-x64.asset_pattern = "oasdiff_*_linux_amd64.tar.gz"
+platforms.macos-arm64.asset_pattern = "oasdiff_*_darwin_all.tar.gz"
+
+[tools."github:sbdchd/squawk"]
+version = "2.74.0"
+bin = "squawk"
+platforms.linux-x64.asset_pattern = "squawk-linux-x64"
+platforms.macos-arm64.asset_pattern = "squawk-darwin-arm64"
+
+[tools."github:agent-sh/agnix"]
+version = "0.62.0"
+platforms.linux-x64.asset_pattern = "agnix-x86_64-unknown-linux-gnu.tar.gz"
+platforms.macos-arm64.asset_pattern = "agnix-aarch64-apple-darwin.tar.gz"
+
+[env]
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+
+[hooks]
+postinstall = { task = "deps" }
+
+[daemons.postgres]
+preset = "postgres"
+version = "18"
+port = 15432
+options.database = "calendar"
+
+[daemons.backend]
+run = "cd backend && exec dotnet watch run --no-launch-profile --urls http://127.0.0.1:15488"
+ready_port = 15488
+depends = ["postgres"]
+env.ASPNETCORE_ENVIRONMENT = "Development"
+env.ConnectionStrings__Calendar = "Host=127.0.0.1;Port=15432;Database=calendar;Username=postgres"
+
+[daemons.frontend]
+run = "exec npm start --prefix frontend -- --host 127.0.0.1 --port 14420 --proxy-config proxy.daemons.conf.json"
+ready_port = 14420
+depends = ["backend"]
+
+# Dependencies
+[tasks.deps]
+depends = ["deps:backend", "deps:frontend", "deps:api", "deps:tools"]
+
+[tasks."deps:tools"]
+sources = ["dotnet-tools.json"]
+run = "dotnet tool restore"
+
+[tasks."deps:backend"]
+dir = "backend"
+sources = ["Backend.sln", "*.csproj", "Directory.Build.props", "global.json", "tests/**/*.csproj"]
+outputs = ["obj/project.assets.json", "tests/Backend.Tests/obj/project.assets.json"]
+run = """
+dotnet restore Backend.sln &&
+  touch -c obj/project.assets.json tests/Backend.Tests/obj/project.assets.json
+"""
+
+[tasks."deps:frontend"]
+dir = "frontend"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
+run = "npm ci"
+
+[tasks."deps:api"]
+dir = "api"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
+run = "npm ci"
+
+# Regenerates the OpenAPI document and both generated codebases from the contract.
+[tasks.generate-api]
+dir = "api"
+depends = ["deps:api", "deps:tools"]
+run = "sh generate.sh . ../backend/Generated/CalendarApi.cs ../frontend/src/app/api"
+
+[tasks."check:contract"]
+dir = "api"
+depends = ["deps:api", "deps:tools"]
+# Regenerate into a temporary directory so stale generated files cannot mask changes.
+run = '''
+generated=$(mktemp -d)
+trap 'rm -rf "$generated"' EXIT
+sh generate.sh "$generated" "$generated/CalendarApi.cs" "$generated/frontend-api" &&
+diff -u openapi.yaml "$generated/openapi.yaml" &&
+diff -u ../backend/Generated/CalendarApi.cs "$generated/CalendarApi.cs" &&
+diff -r ../frontend/src/app/api "$generated/frontend-api"
+'''
+
+# Checks
+[tasks.check]
+depends = ["check:contract", "check:backend", "check:frontend", "lint:openapi", "lint:sql", "lint:sql-format", "lint:markdown", "lint:typos", "lint:agents"]
+
+[tasks."lint:openapi"]
+run = "vacuum lint --fail-severity error --remote=false --no-update-check api/openapi.yaml"
+
+[tasks."lint:sql"]
+run = "squawk --pg-version 18 backend/Migrations/*.sql"
+
+[tasks."lint:sql-format"]
+run = "sqruff --parsing-errors lint backend/Migrations"
+
+[tasks."check:api-breaking"]
+run = "bash .github/scripts/check-quality-diff.sh api"
+
+[tasks."check:diff-coverage"]
+run = "bash .github/scripts/check-quality-diff.sh coverage"
+
+[tasks."frontend:mutation"]
+depends = ["deps:frontend"]
+run = "bash .github/scripts/check-quality-diff.sh mutation"
+
+[tasks."lint:markdown"]
+run = "rumdl check README.md"
+
+[tasks."lint:typos"]
+run = "typos"
+
+[tasks."lint:agents"]
+run = "agnix --strict AGENTS.md"
+
+[tasks."check:backend"]
+depends = ["backend:lint", "backend:smoke", "backend:test"]
+
+[tasks."backend:build"]
+dir = "backend"
+depends = ["deps:backend"]
+run = "dotnet build Backend.sln --no-restore -warnaserror"
+
+[tasks."backend:lint"]
+dir = "backend"
+# Build and format both use obj/, so they must run in order.
+depends = ["backend:build"]
+run = "dotnet format Backend.sln --verify-no-changes --no-restore"
+
+[tasks."backend:smoke"]
+dir = "backend"
+depends = ["backend:build"]
+run = "dotnet test Backend.sln --no-build --filter Category=Smoke"
+
+[tasks."backend:test"]
+dir = "backend"
+# Coverlet instruments assemblies in place; finish other consumers first.
+depends = ["backend:lint", "backend:smoke"]
+run = '''
+set -eu
+results=$(mktemp -d)
+trap 'rm -rf "$results"' EXIT
+mkdir -p ../coverage/backend
+rm -f ../coverage/backend/coverage.cobertura.xml
+dotnet test Backend.sln --no-build --collect 'XPlat Code Coverage' --results-directory "$results"
+mv "$results"/*/coverage.cobertura.xml ../coverage/backend/coverage.cobertura.xml
+'''
+
+[tasks."check:frontend"]
+depends = ["frontend:lint", "frontend:styles", "frontend:format", "frontend:build", "frontend:test", "frontend:dependencies", "frontend:architecture"]
+
+[tasks."frontend:dependencies"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = "npx knip --dependencies"
+
+[tasks."frontend:architecture"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = "npm run lint:architecture"
+
+[tasks."frontend:styles"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = "npx stylelint 'src/**/*.{css,scss}'"
+
+[tasks."frontend:lint"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = "npx ng lint"
+
+[tasks."frontend:format"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = "npm run format:check"
+
+[tasks."frontend:build"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = "npx ng build"
+
+[tasks."frontend:test"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = '''
+npx ng test --no-watch --no-progress --coverage --coverage-reporters=cobertura \
+  --coverage-include='src/app/**/*.{ts,html}' \
+  --coverage-exclude='src/app/api/**' --coverage-exclude='src/**/*.spec.ts'
+'''
+
+[tasks."frontend:e2e"]
+dir = "frontend"
+depends = ["deps:frontend", "deps:backend"]
+run = "npm run e2e"
+
+# Build and autofix
+[tasks.build]
+depends = ["backend:build", "frontend:build"]
+
+[tasks.fix]
+depends = ["fix:backend", "fix:frontend"]
+
+[tasks."fix:backend"]
+dir = "backend"
+run = "dotnet format Backend.sln"
+
+[tasks."fix:frontend"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = "npx ng lint --fix && npm run format:write"
+
+# Development
+[tasks.dev]
+run = [{ tasks = ["backend:dev", "frontend:dev"] }]
+
+[tasks."backend:dev"]
+dir = "backend"
+run = "dotnet watch run --launch-profile http"
+
+[tasks."frontend:dev"]
+dir = "frontend"
+depends = ["deps:frontend"]
+run = "npm start"

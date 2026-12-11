@@ -1,0 +1,48 @@
+@if (calendar.window.isLoading()) {
+  <p role="status">{{ 'booking.loading' | translate }}</p>
+} @else if (calendar.window.error()) {
+  <p role="alert">{{ 'booking.slotsError' | translate }}</p>
+} @else if (calendar.slotWindow(); as window) {
+  <section aria-labelledby="choose-slot">
+    <h2 id="choose-slot">{{ 'booking.chooseSlot' | translate }}</h2>
+    <p>{{ 'booking.timeZone' | translate: { zone: window.timeZone } }}</p>
+    <label for="booking-date">{{ 'booking.date' | translate }}</label>
+    <select
+      #date
+      id="booking-date"
+      [disabled]="calendar.saving()"
+      (change)="calendar.selectDate(date.value)"
+    >
+      @for (option of calendar.dates(); track option) {
+        <option [value]="option" [selected]="option === calendar.date()">{{ option }}</option>
+      }
+    </select>
+    <div class="slots">
+      @for (slot of calendar.slots(); track slot.startsAt) {
+        <button
+          pButton
+          type="button"
+          [outlined]="calendar.startsAt() !== slot.startsAt"
+          [attr.aria-pressed]="calendar.startsAt() === slot.startsAt"
+          [disabled]="calendar.saving()"
+          (click)="calendar.selectSlot(slot.startsAt)"
+        >
+          {{ time(slot.startsAt) }}–{{ time(slot.endsAt) }}
+        </button>
+      } @empty {
+        <p>{{ 'booking.emptySlots' | translate }}</p>
+      }
+    </div>
+    @if (calendar.startsAt()) {
+      <button
+        pButton
+        type="button"
+        class="confirm"
+        [disabled]="calendar.saving()"
+        (click)="calendar.confirm()"
+      >
+        {{ 'booking.confirm' | translate }}
+      </button>
+    }
+  </section>
+}

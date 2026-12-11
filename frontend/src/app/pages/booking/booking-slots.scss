@@ -1,0 +1,14 @@
+select {
+  margin-inline-start: 0.5rem;
+}
+
+.slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.confirm {
+  margin-top: 1rem;
+}
