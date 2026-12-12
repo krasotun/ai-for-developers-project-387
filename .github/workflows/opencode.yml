@@ -3,11 +3,11 @@ run-name: >-
   ${{ (github.event.issue.pull_request || github.event.pull_request)
     && format('OpenCode command PR-{0}', github.event.issue.number || github.event.pull_request.number)
     || format('{0} · Issue #{1}',
-      contains(github.event.issue.labels.*.name, 'needs-info') && github.event.issue.user.id == github.event.comment.user.id && 'Повторный триаж'
+      !(startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode')) && 'Комментарий'
+      || contains(github.event.issue.labels.*.name, 'needs-info') && github.event.issue.user.id == github.event.comment.user.id && 'Повторный триаж'
       || (startsWith(github.event.comment.body, '/oc approve ') || startsWith(github.event.comment.body, '/opencode approve ')) && 'Публикация тикетов'
       || (github.event.comment.body == '/oc implement-spec' || github.event.comment.body == '/opencode implement-spec') && 'Запрос на реализацию'
-      || (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode')) && 'Подготовка тикетов'
-      || 'Комментарий', github.event.issue.number) }}
+      || 'Подготовка тикетов', github.event.issue.number) }}
 
 on:
   # jactionlint ignore=dangerous-triggers
@@ -30,9 +30,9 @@ jobs:
     name: Проверка команды и прав доступа
     if: >-
       github.event.comment.user.type == 'User' &&
-      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode') ||
-       (!github.event.issue.pull_request && github.event.issue.user.id == github.event.comment.user.id &&
-        contains(github.event.issue.labels.*.name, 'needs-info')))
+      (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode') ||
+       ((github.event.issue.pull_request || github.event.pull_request) &&
+        (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:

@@ -43,8 +43,9 @@ function routeFor(issue, action, comment) {
   const ready = has(issue, 'ready-for-agent');
   if (action === 'opened') return waiting || ready ? null : { action: 'triage' };
   if (action !== 'created' || !trusted(comment) || (waiting && ready)) return null;
-  const body = comment.body.trim();
-  const command = prefix.test(body) ? body.replace(prefix, '') : null;
+  const body = comment.body.trimEnd();
+  if (!prefix.test(body)) return null;
+  const command = body.replace(prefix, '');
   if (/^(approve|implement-spec)\b/i.test(command)) {
     if (!ready) return null;
     if (/^implement-spec$/i.test(command)) return { action: 'implement' };
@@ -52,7 +53,7 @@ function routeFor(issue, action, comment) {
     return match ? { action: 'approve', id: match[1].toLowerCase() } : null;
   }
   if (waiting && issue.user.id && issue.user.id === comment.user.id) return { action: 'retriage' };
-  return ready && command !== null ? { action: 'tickets' } : null;
+  return ready ? { action: 'tickets' } : null;
 }
 
 export async function issueRoute(payload, get, rerunActor) {

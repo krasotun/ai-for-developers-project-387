@@ -113,15 +113,25 @@ test('opening an issue preserves initial opt-outs, trust and rerun checks', asyn
   assert.equal(await issueRoute(open(), f.get), null);
 });
 
-test('issue #25 routes successive clarifications to triage only, with or without /oc', async () => {
+test('issue #25 requires an explicit author command for every clarification', async () => {
   const f = fixture('needs-info');
-  for (const body of ['На странице /admin', '/oc\nСиняя кнопка', '/opencode подробнее']) {
+  for (const body of [
+    'На странице /admin',
+    'Пример /oc текст',
+    '    /oc пример кода',
+    '/oc/config',
+    '/opencode-test',
+    '> /oc уточнение',
+  ]) {
+    assert.equal(await f.run(f.add(body)), null);
+  }
+  for (const body of ['/oc', '/opencode', '/oc\nСиняя кнопка', '/opencode подробнее']) {
     assert.deepEqual(await f.run(f.add(body)), { triage: 'retriage' });
   }
-  assert.equal(await f.run(f.add('answer', reviewer)), null);
-  assert.equal(await f.run(f.add('answer', bot)), null);
+  assert.equal(await f.run(f.add('/oc answer', reviewer)), null);
+  assert.equal(await f.run(f.add('/oc answer', bot)), null);
   assert.equal(await f.run(f.add('/oc implement-spec')), null);
-  const old = f.payload(f.add('answer'));
+  const old = f.payload(f.add('/oc answer'));
   for (const name of ['ready-for-agent', 'needs-triage', 'ready-for-human', 'wontfix']) {
     f.issue.labels = [{ name }];
     assert.equal(await issueRoute(old, f.get), null);

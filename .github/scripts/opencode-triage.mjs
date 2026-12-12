@@ -69,7 +69,7 @@ export function decision(result, issue) {
   if (label === 'ready-for-agent') return { label, body: proposalBody(issue, tickets, reason) };
   const hint =
     label === 'needs-info'
-      ? '\n\nОтветьте обычным комментарием в этой задаче. Триаж запустится повторно.'
+      ? '\n\nДля повторного триажа начните новый комментарий с `/oc` или `/opencode` и добавьте уточнения.'
       : '';
   return { label, body: `**${label}** — ${reason}${hint}` };
 }
