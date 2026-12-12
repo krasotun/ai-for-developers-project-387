@@ -187,6 +187,15 @@ Docker-образ и публичное демо работают без вне�
 [страница OpenCode GitHub App](https://github.com/apps/opencode-agent),
 [ключи провайдеров](https://opencode.ai/docs/providers/).
 
+### Проверка настройки
+
+На свежем раннере агент прочитал `AGENTS.md` и `docs/agents/` и корректно назвал
+контекст проекта ([#9](https://github.com/krasotun/ai-for-developers-project-387/issues/9),
+[успешный прогон](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/48975790882)).
+Он указал трекер `krasotun/ai-for-developers-project-387`, скиллы
+Issue tracker / Triage labels / Domain docs и обязательную команду проверки
+`mise run check`.
+
 ## Quality gates
 
 ### Основной прогон
