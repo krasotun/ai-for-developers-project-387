@@ -43,7 +43,7 @@ jobs:
         run: node .github/scripts/opencode-context.mjs command
       - name: Record gate failure
         if: failure()
-        run: echo 'Нужен человек — `infra`. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'Нужен человек — infra. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
 
   agent:
     name: OpenCode command #${{ needs.gate.outputs.number }}

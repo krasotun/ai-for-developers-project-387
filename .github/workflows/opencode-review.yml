@@ -42,7 +42,7 @@ jobs:
           fi
       - name: Record gate failure
         if: failure()
-        run: echo 'Нужен человек — `infra`. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'Нужен человек — infra. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
 
   review:
     name: OpenCode review #${{ github.event.pull_request.number }}
