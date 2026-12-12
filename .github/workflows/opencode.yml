@@ -1,0 +1,41 @@
+name: opencode
+
+on:
+  # jactionlint ignore=dangerous-triggers
+  # issue_comment намеренно: команда приходит из issue. Запуск разрешён только
+  # доверенным авторам, боты и PR отсекаются в if, секреты в PR/fork не попадают.
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: opencode-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  opencode:
+    if: |
+      github.event.issue.pull_request == null &&
+      github.event.comment.user.type != 'Bot' &&
+      !endsWith(github.actor, '[bot]') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Run OpenCode
+        uses: anomalyco/opencode/github@f4e363c8295fa90a03dddc451882fffe8fbce357 # v1.19.6
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          VERSION: 1.19.6
+        with:
+          model: opencode/big-pickle
+          use_github_token: false
