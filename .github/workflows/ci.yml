@@ -9,11 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   check:
+    name: ${{ github.event_name == 'pull_request' && 'check' || 'check-on-push' }}
     if: github.event_name == 'pull_request' || !github.event.deleted
     # Playwright 1.60 supports Ubuntu 24.04; ubuntu-latest uses 26.04.
     runs-on: ubuntu-24.04
@@ -98,6 +99,7 @@ jobs:
         run: mise exec -- betterleaks git --redact --log-opts="$BASE..$HEAD_SHA"
 
   browser-head:
+    name: ${{ github.event_name == 'pull_request' && 'browser-head' || 'browser-head-skipped-on-push' }}
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
