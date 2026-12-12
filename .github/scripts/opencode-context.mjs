@@ -1,5 +1,7 @@
 import { pathToFileURL } from 'node:url';
-import { event, json, output, repoPath } from './github-api.mjs';
+import { event, output } from './github-api.mjs';
+import { approvedTickets, getIssueData, issueRoute, mayWrite } from './opencode-issues.mjs';
+export { mayWrite };
 
 const appId = 219766164;
 const associations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
@@ -33,19 +35,18 @@ export function currentReview(pr, eventPr, repoId) {
   return eligibleBranch(pr, repoId) && !pr.draft && pr.head.sha === eventPr.head.sha;
 }
 
-export async function mayWrite(login, get) {
-  if (!login || login.endsWith('[bot]')) return false;
-  return ['write', 'admin'].includes(
-    (await get(`collaborators/${encodeURIComponent(login)}/permission`)).permission,
-  );
-}
-
 export async function admit(role, eventName, payload, get, rerunActor) {
+  if (role === 'command' && eventName === 'issue_comment' && !payload.issue.pull_request) {
+    const route = await issueRoute(payload, get, rerunActor);
+    if (!route) return null;
+    if (route.action !== 'implement') return { triage: route.action };
+    const approved = await approvedTickets(route, payload.comment, get);
+    return { number: route.issue.number, sha: '', ...approved };
+  }
   if (rerunActor && !(await mayWrite(rerunActor, get))) return null;
   if (role === 'command') {
     const target = commandTarget(eventName, payload);
     if (!target || !(await mayWrite(payload.comment.user.login, get))) return null;
-    if (!target.isPr) return { number: target.number, sha: '' };
     const pr = await get(`pulls/${target.number}`);
     return eligibleBranch(pr, payload.repository.id)
       ? { number: pr.number, sha: pr.head.sha }
@@ -75,8 +76,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.argv[2],
     process.env.GITHUB_EVENT_NAME,
     payload,
-    (path) => json(`${repoPath()}/${path}`),
+    getIssueData,
     process.env.GITHUB_RUN_ATTEMPT === '1' ? '' : process.env.RERUN_ACTOR,
   );
-  output(target ? { allowed: true, ...target } : { allowed: false });
+  output({ allowed: Boolean(target && !target.triage), ...target });
 }

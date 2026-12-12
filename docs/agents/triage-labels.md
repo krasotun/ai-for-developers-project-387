@@ -12,9 +12,13 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-These labels are created in the repository and applied by
-`.github/workflows/opencode-triage.yml` to new issues opened by trusted authors.
-Issues that already carry `needs-info`, `ready-for-agent`, `ready-for-human` or
-`wontfix` are not re-triaged.
+The triage workflow classifies new issues from trusted authors when they have
+no triage label or only `needs-triage`. On an open `needs-info` issue, an answer
+from the original author triggers another triage pass, with or without `/oc`.
+Other labels are preserved. Only a human may set `wontfix`.
 
-Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
+For `ready-for-agent`, the workflow proposes a breakdown using `to-tickets`.
+Request revisions with `/oc` and feedback before publication. The exact command
+`/oc approve <ID>` publishes the approved child issues and their dependencies.
+Each child gets `ready-for-agent`. A separate `/oc implement-spec` on the parent
+requires a valid approval and matching tickets. A label alone never starts coding.
