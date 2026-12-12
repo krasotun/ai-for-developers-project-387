@@ -222,6 +222,14 @@ Labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
 `wontfix`; соответствие ролям описано в
 [`docs/agents/triage-labels.md`](docs/agents/triage-labels.md).
 
+Проверка на `main`: issue без деталей
+([#16](https://github.com/krasotun/ai-for-developers-project-387/issues/16))
+получил `needs-info`, специфицированный
+([#17](https://github.com/krasotun/ai-for-developers-project-387/issues/17)) —
+`ready-for-agent`, а issue, открытый сразу с `ready-for-agent`
+([#18](https://github.com/krasotun/ai-for-developers-project-387/issues/18)),
+был пропущен. Ветки и PR после прогонов не появились.
+
 ## Quality gates
 
 ### Основной прогон

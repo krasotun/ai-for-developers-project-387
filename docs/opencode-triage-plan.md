@@ -1,8 +1,10 @@
 # План: автотриаж issues в `ai-for-developers-project-387`
 
-Статус: `план` — реализация ещё не начата.
+Статус: `выполнен` — реализация завершена 2026-12-12.
 Репозиторий: `krasotun/ai-for-developers-project-387`, ветка `main`.
 Дата: 2026-12-12.
+
+> План сохранён как исторический документ. Итог и отклонения — в разделе 15.
 
 ## 1. Цель
 
@@ -413,3 +415,30 @@ docker compose up -d --wait
 - `mise run check`, `jactionlint --online` и Prettier зелёные.
 - README, AGENTS.md и `docs/agents/triage-labels.md` описывают поведение.
 - Тестовые issues закрыты, временные ветки и PR отсутствуют.
+
+## 15. Итог выполнения
+
+План реализован в PR
+[#15](https://github.com/krasotun/ai-for-developers-project-387/pull/15)
+(коммит `16c73fd feat(ci): add issue auto-triage workflow`) и смержен в `main`:
+
+- `.github/actions/install-opencode/action.yml` — общая установка OpenCode
+  `1.19.6` с проверкой sha256; `opencode.yml` переключён на этот action.
+- `.github/workflows/opencode-triage.yml` — автотриаж по `issues.opened`.
+- `.github/workflows/opencode.yml`, `README.md`, `AGENTS.md`,
+  `docs/agents/triage-labels.md` обновлены.
+- Labels `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`
+  созданы в репозитории.
+
+Живой тест на `main`:
+
+| Issue                                                                      | Сценарий                         | Результат                                          |
+| -------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------- |
+| [#16](https://github.com/krasotun/ai-for-developers-project-387/issues/16) | Расплывчатое описание            | `needs-info` + комментарий с запросом деталей      |
+| [#17](https://github.com/krasotun/ai-for-developers-project-387/issues/17) | Полное описание с критериями     | `ready-for-agent` + комментарий с файлами и планом |
+| [#18](https://github.com/krasotun/ai-for-developers-project-387/issues/18) | Открыт сразу с `ready-for-agent` | запуск `skipped`, labels и комментарии не менялись |
+
+Ветки `opencode/issue*` и PR после прогонов не появились; тестовые issues
+закрыты. `mise run check`, `jactionlint --online`, `typos`, `rumdl`, `agnix`
+и Prettier прошли. Отклонений от плана нет; ручной перезапуск через
+`labeled` + `needs-triage` не включался.
