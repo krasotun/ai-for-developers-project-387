@@ -161,9 +161,9 @@ Docker-образ и публичное демо работают без вне�
 - **Команды:** `/oc` или `/opencode`, например `/oc explain this issue`.
   Других команд CLI OpenCode 1.19.6 не понимает: `/oc` и `/opencode` зашиты в
   него, вход `mentions` не читается.
-- **Версия:** воркфлоу ставит официальным установщиком CLI `1.19.6`:
-  GitHub-интеграция осталась в OpenCode 1, в OpenCode 2 команды
-  `opencode github` нет.
+- **Версия:** оба воркфлоу устанавливают CLI `1.19.6` через общий action с
+  проверкой SHA-256. Команда `opencode github` доступна в OpenCode 1.
+  [Установка OpenCode](.github/actions/install-opencode/action.yml)
 - **Автор:** owner, member или collaborator. Комментарии ботов игнорируются.
   Action дополнительно требует право `write` или `admin`.
 - **Модель:** `opencode/big-pickle`, ключ хранится в GitHub Actions Secret
@@ -176,10 +176,10 @@ Docker-образ и публичное демо работают без вне�
 - **Результат:** ответ в issue и ссылка на прогон в Actions. Если агент
   изменил код, он создаёт ветку и pull request.
 
-Если установить GitHub App нельзя, возможен режим `use_github_token: true`:
-вместо OIDC используется `GITHUB_TOKEN`, нужны `contents: write`,
-`pull-requests: write`, `issues: write`, а checkout — с
-`persist-credentials: true`. В этом проекте используется режим GitHub App.
+При переносе командного воркфлоу в репозиторий без GitHub App можно использовать
+режим `use_github_token: true`. Для создания веток и PR через `GITHUB_TOKEN`
+нужны `contents: write`, `pull-requests: write`, `issues: write` и checkout с
+`persist-credentials: true`.
 
 Ссылки: [документация OpenCode GitHub](https://opencode.ai/docs/github/),
 [установка GitHub App](https://opencode.ai/docs/github/#installation),
@@ -198,29 +198,31 @@ Issue tracker / Triage labels / Domain docs и обязательную кома
 
 ### Автотриаж новых issues
 
-Новые issues разбирает отдельный workflow
-[`.github/workflows/opencode-triage.yml`](.github/workflows/opencode-triage.yml):
-он срабатывает на `issues` с `types: [opened]`.
+Автотриаж запускается при открытии issue (`issues.opened`). Воркфлоу допускает
+авторов с ролью `OWNER`, `MEMBER` или `COLLABORATOR` и пропускает ботов. OpenCode
+проверяет, что у автора есть право `write` или `admin`. Внешние issues остаются
+на ручной разбор. [Воркфлоу автотриажа](.github/workflows/opencode-triage.yml)
 
-- **Автор:** только owner, member или collaborator; боты исключены. Внешние
-  issues не триажатся: CLI проверяет у автора право `write`/`admin`.
-- **Пропуск:** issues, открытые сразу с `needs-info`, `ready-for-agent`,
-  `ready-for-human` или `wontfix`, не разбираются повторно. Скиллы должны
-  создавать тикет сразу с `--label`.
-- **Результат:** агент ставит ровно один label триажа и пишет короткий
-  комментарий с классификацией. Код, ветки и PR он не меняет.
-- **Права:** `contents: read`, `issues: write`; используется
-  `use_github_token: true`, поэтому комментарий и label создаются от
-  `github-actions[bot]`. В OIDC-режиме токен приложения не передаётся агенту,
-  и `gh issue edit` не сработал бы.
-- **Ограничения:** тайм-аут 15 минут; запуски по одному issue сериализуются
-  через `concurrency`.
-- **Повторный разбор:** автоматически не запускается. `needs-triage` при
-  открытии триажится, outcome-labels — нет.
+Агент читает правила проекта, выбирает одну метку триажа и объясняет выбор
+коротким комментарием на языке issue. Его работа ограничена меткой и комментарием.
 
-Labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
-`wontfix`; соответствие ролям описано в
-[`docs/agents/triage-labels.md`](docs/agents/triage-labels.md).
+- `needs-info` — нужны детали. Агент уточняет, каких сведений не хватает.
+- `ready-for-agent` — задача готова к реализации агентом. В комментарии он
+  предлагает краткий план и указывает, какие файлы могут потребовать изменений.
+- `ready-for-human` — нужны решения, доступы или ручная проверка.
+- `needs-triage` — агенту не хватило оснований для уверенной классификации.
+- `wontfix` — задачу решили не брать в работу. Метку ставит человек.
+
+Воркфлоу пропускает issues, открытые с `needs-info`, `ready-for-agent`,
+`ready-for-human` или `wontfix`. Чтобы сохранить классификацию скилла, передайте
+`--label` сразу при создании issue. Issues с начальной меткой `needs-triage`
+проходят автотриаж при открытии. Добавление метки к существующему
+issue повторный запуск не вызывает. [Справочник меток](docs/agents/triage-labels.md)
+
+Автотриаж использует `GITHUB_TOKEN` (`USE_GITHUB_TOKEN: 'true'`) с правами
+`contents: read` и `issues: write`. Метка и комментарий добавляются от имени
+`github-actions[bot]`. Тайм-аут составляет 15 минут. Запуски по одному issue
+выполняются последовательно.
 
 Проверка на `main`: issue без деталей
 ([#16](https://github.com/krasotun/ai-for-developers-project-387/issues/16))
