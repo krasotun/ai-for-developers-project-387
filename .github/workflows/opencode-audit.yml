@@ -1,0 +1,115 @@
+name: opencode-audit
+
+on:
+  schedule:
+    - cron: '0 11 * * 2' # Tuesday, 14:00 Moscow (UTC+3)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Источник отчёта Lighthouse
+        type: choice
+        options: [live, replay, demo]
+        default: live
+      run_id:
+        description: ID успешного запуска для replay
+        type: string
+      report_only:
+        description: Только сохранить отчёт, без OpenCode и публикации
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: opencode-audit
+  cancel-in-progress: false
+
+jobs:
+  report:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    env:
+      APP_URL: ${{ vars.APP_URL || 'https://hexlet-calendar-386-q0p0.onrender.com/booking' }}
+      MODE: ${{ inputs.mode || 'live' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        if: env.MODE == 'live'
+        env:
+          MISE_NO_HOOKS: '1'
+        with:
+          version: '2026.11.14'
+          install_args: node
+      - name: Measure mobile performance
+        if: env.MODE == 'live'
+        run: |
+          mkdir "$RUNNER_TEMP/lighthouse"
+          curl --proto '=https' --fail --silent --show-error --location --max-time 60 \
+            --retry 2 --retry-delay 5 --output /dev/null -- "$APP_URL"
+          mise exec -- npx --yes lighthouse@13.8.0 "$APP_URL" --chrome-flags="--headless" \
+            --only-categories=performance --output=json --output=html --quiet \
+            --output-path="$RUNNER_TEMP/lighthouse/page"
+      - name: Prepare a training example
+        if: env.MODE == 'demo'
+        run: node .github/scripts/opencode-audit.mjs demo
+      - name: Reuse a successful audit from main
+        if: env.MODE == 'replay'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.run_id }}
+        run: node .github/scripts/opencode-audit.mjs replay
+      - name: Verify the report and show measurements
+        run: node .github/scripts/opencode-audit.mjs verify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lighthouse-report
+          path: ${{ runner.temp }}/lighthouse/
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  analyze:
+    needs: report
+    if: ${{ !inputs.report_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect measurements and existing issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n lighthouse-report -D "$RUNNER_TEMP/lighthouse"
+          node .github/scripts/opencode-audit.mjs collect
+      - uses: ./.github/actions/install-opencode
+      - name: Analyze with OpenCode
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          invoke="$GITHUB_WORKSPACE/.github/scripts/opencode-invoke.sh"
+          empty=$(mktemp -d "$RUNNER_TEMP/opencode-audit.XXXXXX")
+          cd "$empty"
+          env -i PATH="$PATH" HOME="$empty" GITHUB_OUTPUT="$GITHUB_OUTPUT" \
+            OPENCODE_API_KEY="$OPENCODE_API_KEY" OPENCODE_DISABLE_SHARE=true \
+            OPENCODE_CONFIG_CONTENT='{"autoupdate":false,"permission":"deny"}' \
+            bash "$invoke" 8m opencode run --model opencode/big-pickle --format json \
+            < "$RUNNER_TEMP/audit-prompt.txt" > "$RUNNER_TEMP/audit-result.jsonl"
+      - name: Verify and publish the decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/opencode-audit.mjs publish
+      - name: Report incomplete analysis
+        if: failure()
+        run: echo 'Анализ или публикация не завершены. Отчёт сохранён в lighthouse-report.' >> "$GITHUB_STEP_SUMMARY"
