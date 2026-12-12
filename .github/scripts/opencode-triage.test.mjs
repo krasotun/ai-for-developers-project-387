@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  cliLogMessage,
   context,
   decision,
   failureMessage,
@@ -152,4 +153,17 @@ test('failure feedback distinguishes model deadline, model error and workflow fa
   const preparation = failureMessage('skipped', '', run);
   assert.match(preparation, /ошибка подготовки или публикации/);
   assert.ok(preparation.includes(run));
+});
+
+test('live provider logs show known errors and status codes without exposing raw diagnostics', () => {
+  assert.equal(cliLogMessage('ERROR (#3): stream error {'), 'OpenCode reported a stream error.');
+  assert.equal(
+    cliLogMessage('  statusCode: 429, url: "private"'),
+    'Provider request failed with HTTP 429.',
+  );
+  assert.equal(
+    cliLogMessage('Your balance is empty. Add balance at https://example.com/private'),
+    'Provider reported exhausted balance or quota.',
+  );
+  assert.equal(cliLogMessage('Authorization: Bearer secret'), undefined);
 });
