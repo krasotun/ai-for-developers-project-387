@@ -196,6 +196,32 @@ Docker-образ и публичное демо работают без вне�
 Issue tracker / Triage labels / Domain docs и обязательную команду проверки
 `mise run check`.
 
+### Автотриаж новых issues
+
+Новые issues разбирает отдельный workflow
+[`.github/workflows/opencode-triage.yml`](.github/workflows/opencode-triage.yml):
+он срабатывает на `issues` с `types: [opened]`.
+
+- **Автор:** только owner, member или collaborator; боты исключены. Внешние
+  issues не триажатся: CLI проверяет у автора право `write`/`admin`.
+- **Пропуск:** issues, открытые сразу с `needs-info`, `ready-for-agent`,
+  `ready-for-human` или `wontfix`, не разбираются повторно. Скиллы должны
+  создавать тикет сразу с `--label`.
+- **Результат:** агент ставит ровно один label триажа и пишет короткий
+  комментарий с классификацией. Код, ветки и PR он не меняет.
+- **Права:** `contents: read`, `issues: write`; используется
+  `use_github_token: true`, поэтому комментарий и label создаются от
+  `github-actions[bot]`. В OIDC-режиме токен приложения не передаётся агенту,
+  и `gh issue edit` не сработал бы.
+- **Ограничения:** тайм-аут 15 минут; запуски по одному issue сериализуются
+  через `concurrency`.
+- **Повторный разбор:** автоматически не запускается. `needs-triage` при
+  открытии триажится, outcome-labels — нет.
+
+Labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
+`wontfix`; соответствие ролям описано в
+[`docs/agents/triage-labels.md`](docs/agents/triage-labels.md).
+
 ## Quality gates
 
 ### Основной прогон

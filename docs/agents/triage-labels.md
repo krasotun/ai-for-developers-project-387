@@ -12,4 +12,9 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
+These labels are created in the repository and applied by
+`.github/workflows/opencode-triage.yml` to new issues opened by trusted authors.
+Issues that already carry `needs-info`, `ready-for-agent`, `ready-for-human` or
+`wontfix` are not re-triaged.
+
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
