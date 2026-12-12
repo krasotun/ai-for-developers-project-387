@@ -2,11 +2,14 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  reporter: process.env['CALENDAR_E2E_ARTIFACTS']
+    ? [['list'], ['html', { open: 'never' }], ['json', { outputFile: 'test-results/results.json' }]]
+    : undefined,
   use: {
     baseURL: 'http://127.0.0.1:14200',
     browserName: 'chromium',
     timezoneId: 'America/Los_Angeles',
-    trace: 'retain-on-failure',
+    trace: process.env['CALENDAR_E2E_ARTIFACTS'] ? 'on' : 'retain-on-failure',
   },
   webServer: [
     {

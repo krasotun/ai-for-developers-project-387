@@ -107,7 +107,10 @@ diff -r ../frontend/src/app/api "$generated/frontend-api"
 
 # Checks
 [tasks.check]
-depends = ["check:contract", "check:backend", "check:frontend", "lint:openapi", "lint:sql", "lint:sql-format", "lint:markdown", "lint:typos", "lint:agents"]
+depends = ["check:contract", "check:backend", "check:frontend", "lint:openapi", "lint:sql", "lint:sql-format", "lint:markdown", "lint:typos", "lint:agents", "check:workflows"]
+
+[tasks."check:workflows"]
+run = "node --test .github/scripts/*.test.mjs"
 
 [tasks."lint:openapi"]
 run = "vacuum lint --fail-severity error --remote=false --no-update-check api/openapi.yaml"

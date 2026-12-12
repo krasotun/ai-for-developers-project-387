@@ -9,11 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   check:
+    name: ${{ github.event_name == 'pull_request' && 'check' || 'check-on-push' }}
     if: github.event_name == 'pull_request' || !github.event.deleted
     # Playwright 1.60 supports Ubuntu 24.04; ubuntu-latest uses 26.04.
     runs-on: ubuntu-24.04
@@ -65,7 +66,7 @@ jobs:
         run: mise run frontend:mutation
       - name: Install Chromium for browser tests
         id: chromium
-        if: ${{ !cancelled() && steps.mise.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.mise.outcome == 'success' && github.event_name == 'push' }}
         working-directory: frontend
         run: mise exec -- npx playwright install --with-deps chromium
       - name: Run browser tests against the real API
@@ -96,3 +97,77 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: mise exec -- betterleaks git --redact --log-opts="$BASE..$HEAD_SHA"
+
+  browser-head:
+    name: ${{ github.event_name == 'pull_request' && 'browser-head' || 'browser-head-skipped-on-push' }}
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_DB: calendar_e2e
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify checked out commit
+        id: head
+        run: bash .github/scripts/check-pr-head.sh
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: '2026.11.14'
+          cache: true
+      - name: Install Chromium
+        working-directory: frontend
+        run: mise exec -- npx playwright install --with-deps chromium
+      - name: Run browser verification
+        id: browser
+        env:
+          CALENDAR_E2E_ARTIFACTS: 'true'
+          CALENDAR_E2E_POSTGRES: Host=localhost;Database=calendar_e2e;Username=postgres
+        run: mise run frontend:e2e
+      - name: Record browser evidence
+        if: ${{ !cancelled() }}
+        env:
+          ACTUAL_SHA: ${{ steps.head.outputs.sha }}
+          BROWSER_OUTCOME: ${{ steps.browser.outcome }}
+        run: |
+          artifact="$RUNNER_TEMP/browser-evidence"
+          mkdir -p "$artifact"
+          for path in frontend/playwright-report frontend/test-results; do
+            if [[ -d "$path" ]]; then
+              cp -R "$path" "$artifact/"
+            fi
+          done
+          scenarios='[]'
+          if [[ -f "$artifact/test-results/results.json" ]]; then
+            scenarios=$(jq '[.. | objects | .specs? // empty | .[] | {title, ok}]' \
+              "$artifact/test-results/results.json")
+          fi
+          jq -n \
+            --argjson pr "$PR_NUMBER" --arg expected "$EXPECTED_SHA" --arg actual "$ACTUAL_SHA" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg outcome "$BROWSER_OUTCOME" --argjson scenarios "$scenarios" \
+            '{
+              pull_request: $pr, expected_sha: $expected, actual_sha: $actual,
+              run_id: $run, run_attempt: $attempt, outcome: $outcome,
+              scenarios: $scenarios
+            }' > "$artifact/result.json"
+      - name: Upload browser evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-evidence/
+          if-no-files-found: error

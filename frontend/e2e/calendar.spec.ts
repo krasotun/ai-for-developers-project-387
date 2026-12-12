@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-test('a guest books a slot and the owner sees it in the Moscow schedule', async ({
+test('a booking appears in the Moscow schedule and leaves nonoverlapping slots available', async ({
   page: owner,
   context,
 }) => {
