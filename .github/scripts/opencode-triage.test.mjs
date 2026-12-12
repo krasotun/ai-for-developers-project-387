@@ -57,7 +57,7 @@ test('a partial reply prompts for more information without rewriting unchanged l
   publish(context(route, reply, []), route, result, (...args) => writes.push(args));
   assert.equal(writes.length, 1);
   assert.equal(writes[0][0], 'issues/25/comments');
-  assert.match(writes[0][1].body, /Какой цвет\?.*обычным комментарием/s);
+  assert.match(writes[0][1].body, /Какой цвет\?.*`\/oc` или `\/opencode`/s);
 });
 
 test('a complete reply changes only triage labels and publishes a proposal without creating tickets', () => {

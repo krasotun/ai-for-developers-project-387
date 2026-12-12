@@ -14,7 +14,8 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 
 The triage workflow classifies new issues from trusted authors when they have
 no triage label or only `needs-triage`. On an open `needs-info` issue, an answer
-from the original author triggers another triage pass, with or without `/oc`.
+from the original author triggers another triage pass only when it starts
+with the standalone command `/oc` or `/opencode`.
 Other labels are preserved. Only a human may set `wontfix`.
 
 For `ready-for-agent`, the workflow proposes a breakdown using `to-tickets`.
