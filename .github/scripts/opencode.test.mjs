@@ -26,11 +26,8 @@ const prPayload = { repository: { id: 17 }, pull_request: pr };
 const get = async (path) =>
   path === 'pulls/42' ? pr : { permission: path.includes('/owner/') ? 'write' : 'read' };
 
-test('a trusted issue command starts implementation outside the PR budget', async () => {
-  assert.deepEqual(await admit('command', 'issue_comment', issuePayload, get), {
-    number: 42,
-    sha: '',
-  });
+test('a generic issue command cannot start implementation', async () => {
+  assert.equal(await admit('command', 'issue_comment', issuePayload, get), null);
 });
 
 test('ordinary and inline commands resolve to the same PR budget and keep the inline event intact', async () => {

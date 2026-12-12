@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { context, decision, prompt, publish } from './opencode-triage.mjs';
+import { issueRoute } from './opencode-issues.mjs';
+
+const user = { id: 7, type: 'User', login: 'author' };
+const issue = {
+  number: 25,
+  title: 'Цвет кнопки',
+  body: 'Поменять цвет',
+  user,
+  state: 'open',
+  author_association: 'OWNER',
+  labels: [{ name: 'needs-info' }, { name: 'frontend' }],
+};
+const reply = {
+  id: 10,
+  author_association: 'OWNER',
+  user,
+  body: '/oc\nСделать голубой кнопку «Создать тип встречи» на /admin. $(touch file)\n"\u0060',
+};
+const route = { issue, action: 'retriage' };
+const ticket = {
+  title: 'Цвет кнопки',
+  description: 'Показать голубую кнопку',
+  criteria: ['Кнопка на /admin голубая'],
+  blockedBy: [],
+};
+const ready = { label: 'ready-for-agent', reason: 'Все сведения есть.', tickets: [ticket] };
+
+function output(answer) {
+  const value = JSON.stringify(answer);
+  return [value.slice(0, 12), value.slice(12)]
+    .map((text) => JSON.stringify({ type: 'text', part: { text } }))
+    .join('\n');
+}
+
+test('the prompt includes the latest reply once, earlier questions and pinned to-tickets instructions', () => {
+  const data = context(route, reply, [
+    { ...reply, id: 9, body: '<!-- hidden -->Какой цвет?' },
+    reply,
+    { ...reply, id: 11, body: 'Later reply' },
+  ]);
+  const text = prompt(data, 'to-tickets instructions', 'project docs');
+  assert.match(text, /to-tickets instructions/);
+  assert.match(text, /project docs/);
+  assert.doesNotMatch(text, /hidden|Later reply/);
+  const input = JSON.parse(text.split('\n').at(-1));
+  assert.equal(input.body, issue.body);
+  assert.deepEqual(input.history, [{ author: 'author', body: 'Какой цвет?' }]);
+  assert.equal(input.reply.body, reply.body);
+});
+
+test('a partial reply prompts for more information without rewriting unchanged labels', () => {
+  const writes = [];
+  const result = output({ label: 'needs-info', reason: 'Какой цвет?', tickets: [] });
+  publish(context(route, reply, []), route, result, (...args) => writes.push(args));
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], 'issues/25/comments');
+  assert.match(writes[0][1].body, /Какой цвет\?.*обычным комментарием/s);
+});
+
+test('a complete reply changes only triage labels and publishes a proposal without creating tickets', () => {
+  const writes = [];
+  const current = { ...issue, labels: [...issue.labels, { name: 'new-label' }] };
+  publish(context(route, reply, []), { ...route, issue: current }, output(ready), (...args) =>
+    writes.push(args),
+  );
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[0], [
+    'issues/25/labels',
+    { labels: ['frontend', 'new-label', 'ready-for-agent'] },
+    'PUT',
+  ]);
+  assert.equal(writes[1][0], 'issues/25/comments');
+  assert.match(writes[1][1].body, /\/oc approve [0-9a-f]{16}/);
+});
+
+test('stale state, changes to the specification and unrelated commands prevent publication', async () => {
+  const original = context(route, reply, []);
+  const payload = { action: 'created', issue, comment: reply };
+  for (const change of [
+    { labels: [{ name: 'wontfix' }] },
+    { title: 'New' },
+    { state: 'closed' },
+    { body: 'Changed' },
+  ]) {
+    const current = await issueRoute(payload, async (path) =>
+      path === 'issues/25' ? { ...issue, ...change } : { permission: 'write' },
+    );
+    publish(original, current, output(ready), assert.fail);
+  }
+  for (const action of ['approve', 'implement', 'tickets']) {
+    publish(original, { ...route, action }, output(ready), assert.fail);
+  }
+});
+
+test('invalid classifications and malformed ticket graphs cannot trigger even a label mutation', () => {
+  const invalid = [
+    output({ ...ready, label: 'wontfix', tickets: [] }),
+    output({ ...ready, label: 'needs-info' }),
+    output({ ...ready, reason: '<!-- forged -->' }),
+    output({ ...ready, tickets: [{ ...ticket, blockedBy: [1] }] }),
+    output({ ...ready, tickets: [] }),
+    output(ready) + '\n{"type":"error"}',
+    'broken JSON',
+  ];
+  for (const result of invalid) {
+    const writes = [];
+    assert.throws(() =>
+      publish(context(route, reply, []), route, result, (...args) => writes.push(args)),
+    );
+    assert.deepEqual(writes, []);
+  }
+  for (const label of ['needs-triage', 'ready-for-human']) {
+    assert.equal(
+      decision(output({ label, reason: 'Нужен человек', tickets: [] }), issue).label,
+      label,
+    );
+  }
+});

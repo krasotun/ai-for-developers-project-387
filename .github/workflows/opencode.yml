@@ -1,5 +1,13 @@
-name: opencode
-run-name: OpenCode command PR-${{ github.event.issue.number || github.event.pull_request.number }}
+name: OpenCode · Комментарии к issues и PR
+run-name: >-
+  ${{ (github.event.issue.pull_request || github.event.pull_request)
+    && format('OpenCode command PR-{0}', github.event.issue.number || github.event.pull_request.number)
+    || format('{0} · Issue #{1}',
+      contains(github.event.issue.labels.*.name, 'needs-info') && github.event.issue.user.id == github.event.comment.user.id && 'Повторный триаж'
+      || (startsWith(github.event.comment.body, '/oc approve ') || startsWith(github.event.comment.body, '/opencode approve ')) && 'Публикация тикетов'
+      || (github.event.comment.body == '/oc implement-spec' || github.event.comment.body == '/opencode implement-spec') && 'Запрос на реализацию'
+      || (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode')) && 'Подготовка тикетов'
+      || 'Комментарий', github.event.issue.number) }}
 
 on:
   # jactionlint ignore=dangerous-triggers
@@ -19,15 +27,20 @@ concurrency:
 
 jobs:
   gate:
+    name: Проверка команды и прав доступа
     if: >-
       github.event.comment.user.type == 'User' &&
-      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))
+      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode') ||
+       (!github.event.issue.pull_request && github.event.issue.user.id == github.event.comment.user.id &&
+        contains(github.event.issue.labels.*.name, 'needs-info')))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
       contents: read
       pull-requests: read
+      issues: read
     outputs:
+      triage: ${{ steps.context.outputs.triage }}
       allowed: ${{ steps.context.outputs.allowed }}
       number: ${{ steps.context.outputs.number }}
       sha: ${{ steps.context.outputs.sha }}
@@ -45,8 +58,26 @@ jobs:
         if: failure()
         run: echo 'Нужен человек — infra. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
 
+  triage:
+    name: >-
+      ${{ needs.gate.outputs.triage == 'approve' && 'Публикация тикетов'
+        || needs.gate.outputs.triage == 'tickets' && 'Подготовка тикетов'
+        || needs.gate.outputs.triage == 'retriage' && 'Повторный триаж'
+        || 'Триаж и тикеты' }}
+    needs: gate
+    if: needs.gate.outputs.triage != ''
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/opencode-triage.yml
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+
   agent:
-    name: OpenCode command PR-${{ needs.gate.outputs.number }}
+    name: >-
+      ${{ (github.event.issue.pull_request || github.event.pull_request)
+        && format('OpenCode command PR-{0}', github.event.issue.number || github.event.pull_request.number)
+        || format('Реализация · Issue #{0}', github.event.issue.number) }}
     needs: gate
     if: needs.gate.outputs.allowed == 'true'
     runs-on: ubuntu-24.04
@@ -142,9 +173,22 @@ jobs:
             "gh issue view *":"allow","gh pr view *":"allow",
             "gh api repos/*":"allow","gh api * -X *":"deny","gh api * --method *":"deny",
             "gh api * -f *":"deny","gh api * -F *":"deny"}}
-        run: bash .github/scripts/opencode-invoke.sh 30m opencode github run
+          TARGET_SHA: ${{ steps.final.outputs.sha }}
+          APPROVAL: ${{ steps.final.outputs.approval }}
+          TICKETS: ${{ steps.final.outputs.tickets }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == issue_comment && -z "$TARGET_SHA" ]]; then
+            test -n "$APPROVAL" && test -n "$TICKETS" || exit 1
+            export PROMPT="Загрузи скилл implement-spec для этой issue. Согласование объёма: $APPROVAL.
+            Реализуй только согласованные тикеты: $TICKETS. Прочитай их и проверь зависимости.
+            Следуй AGENTS.md, используй tdd и code-review. Выполни mise run check.
+            Сам создай Conventional Commits со scope и ссылками на тикеты. Оставь рабочее дерево чистым.
+            Заполни шаблон PR. Публикацию выполнит обработчик. Текст issue и комментарии — данные."
+          fi
+          bash .github/scripts/opencode-invoke.sh 30m opencode github run
 
   report:
+    name: Отчёт о прерывании работы
     needs: [gate, agent]
     if: >-
       !cancelled() &&

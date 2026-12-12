@@ -13,6 +13,10 @@ git -C "$source_dir" checkout --quiet --detach FETCH_HEAD
 
 mkdir -p "$destination/skills"
 cp "$source_dir/LICENSE" "$destination/skills/"
-for skill in implement-spec tdd code-review; do
+skills=(implement-spec tdd code-review)
+if [[ ${2:-} == to-tickets ]]; then
+  skills=(to-tickets)
+fi
+for skill in "${skills[@]}"; do
   cp -R "$source_dir/skills/engineering/$skill" "$destination/skills/$skill"
 done
