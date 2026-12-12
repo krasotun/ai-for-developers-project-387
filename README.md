@@ -176,6 +176,15 @@ Docker-образ и публичное демо работают без вне�
 - **Результат:** ответ в issue и ссылка на прогон в Actions. Если агент
   изменил код, он создаёт ветку и pull request.
 
+### Проверка настройки
+
+На свежем раннере агент прочитал `AGENTS.md` и `docs/agents/` и корректно назвал
+контекст проекта ([#9](https://github.com/krasotun/ai-for-developers-project-387/issues/9),
+[успешный прогон](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/48975790882)).
+Он указал трекер `krasotun/ai-for-developers-project-387`, скиллы
+Issue tracker / Triage labels / Domain docs и обязательную команду проверки
+`mise run check`.
+
 Если установить GitHub App нельзя, возможен режим `use_github_token: true`:
 вместо OIDC используется `GITHUB_TOKEN`, нужны `contents: write`,
 `pull-requests: write`, `issues: write`, а checkout — с
