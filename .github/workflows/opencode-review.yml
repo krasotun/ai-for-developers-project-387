@@ -1,5 +1,5 @@
 name: opencode-review
-run-name: OpenCode review #${{ github.event.pull_request.number }}
+run-name: OpenCode review PR-${{ github.event.pull_request.number }}
 
 on:
   pull_request:
@@ -45,7 +45,7 @@ jobs:
         run: echo 'Нужен человек — infra. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
 
   review:
-    name: OpenCode review #${{ github.event.pull_request.number }}
+    name: OpenCode review PR-${{ github.event.pull_request.number }}
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.allowed == 'true' }}
     runs-on: ubuntu-24.04

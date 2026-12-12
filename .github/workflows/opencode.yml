@@ -1,5 +1,5 @@
 name: opencode
-run-name: OpenCode command #${{ github.event.issue.number || github.event.pull_request.number }}
+run-name: OpenCode command PR-${{ github.event.issue.number || github.event.pull_request.number }}
 
 on:
   # jactionlint ignore=dangerous-triggers
@@ -46,7 +46,7 @@ jobs:
         run: echo 'Нужен человек — infra. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
 
   agent:
-    name: OpenCode command #${{ needs.gate.outputs.number }}
+    name: OpenCode command PR-${{ needs.gate.outputs.number }}
     needs: gate
     if: needs.gate.outputs.allowed == 'true'
     runs-on: ubuntu-24.04

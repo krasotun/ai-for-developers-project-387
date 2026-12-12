@@ -101,8 +101,18 @@ test('a draft, closed PR or stale SHA cannot receive a review', () => {
   assert.equal(currentReview({ ...pr, head: { ...pr.head, sha: 'b'.repeat(40) } }, pr, 17), false);
 });
 
+function checkBudget(request, prior) {
+  return budget(request, {
+    current: async () => ({
+      display_title: `OpenCode ${request.role} PR-${request.number}`,
+      run_attempt: request.runAttempt,
+    }),
+    ...prior,
+  });
+}
+
 function history(role, attempts, number = 42) {
-  const name = `OpenCode ${role} #${number}`;
+  const name = `OpenCode ${role} PR-${number}`;
   return {
     runs: async () =>
       attempts.map((jobs, i) => ({ id: i + 1, run_attempt: jobs.length, display_title: name })),
@@ -123,18 +133,21 @@ test('command limit allows three calls and stops the fourth; another PR starts f
       role,
       Array.from({ length: used }, () => ['success']),
     );
-    assert.deepEqual(await budget({ role, number: 42, runId: used + 1, runAttempt: 1 }, limited), {
-      allowed: true,
-      used,
-      limit: 3,
-    });
+    assert.deepEqual(
+      await checkBudget({ role, number: 42, runId: used + 1, runAttempt: 1 }, limited),
+      {
+        allowed: true,
+        used,
+        limit: 3,
+      },
+    );
   }
-  assert.deepEqual(await budget({ role, number: 42, runId: 4, runAttempt: 1 }, prior), {
+  assert.deepEqual(await checkBudget({ role, number: 42, runId: 4, runAttempt: 1 }, prior), {
     allowed: false,
     used: 3,
     limit: 3,
   });
-  assert.deepEqual(await budget({ role, number: 43, runId: 4, runAttempt: 1 }, prior), {
+  assert.deepEqual(await checkBudget({ role, number: 43, runId: 4, runAttempt: 1 }, prior), {
     allowed: true,
     used: 0,
     limit: 3,
@@ -150,7 +163,7 @@ test('the sixth review for the same PR is denied across pushes, cancellation and
     ['success'],
     ['success', 'success'],
   ]);
-  assert.deepEqual(await budget({ role, number: 42, runId: 5, runAttempt: 2 }, attempts), {
+  assert.deepEqual(await checkBudget({ role, number: 42, runId: 5, runAttempt: 2 }, attempts), {
     allowed: false,
     used: 5,
     limit: 5,
@@ -161,19 +174,29 @@ test('an unfinished reservation fails closed; a queued job does not spend a slot
   const request = { role: 'command', number: 42, runId: 2, runAttempt: 1 };
   let status = 'queued';
   const historySource = {
-    runs: async () => [{ display_title: 'OpenCode command #42', id: 1, run_attempt: 1 }],
-    jobs: async () => [{ status, name: 'OpenCode command #42' }],
+    runs: async () => [{ display_title: 'OpenCode command PR-42', id: 1, run_attempt: 1 }],
+    jobs: async () => [{ status, name: 'OpenCode command PR-42' }],
   };
-  assert.deepEqual(await budget(request, historySource), { allowed: true, used: 0, limit: 3 });
+  assert.deepEqual(await checkBudget(request, historySource), { allowed: true, used: 0, limit: 3 });
   status = 'in_progress';
-  await assert.rejects(budget(request, historySource), /still active/);
+  await assert.rejects(checkBudget(request, historySource), /still active/);
   await assert.rejects(
-    budget(request, {
+    checkBudget(request, {
       runs: async () => {
         throw new Error('history unavailable');
       },
     }),
     /history unavailable/,
+  );
+});
+
+test('a missing PR number in the Actions title fails closed before counting attempts', async () => {
+  const request = { role: 'review', number: 42, runId: 1, runAttempt: 1 };
+  await assert.rejects(
+    checkBudget(request, {
+      current: async () => ({ display_title: 'OpenCode review', run_attempt: 1 }),
+    }),
+    /does not match the budget identity/,
   );
 });
 

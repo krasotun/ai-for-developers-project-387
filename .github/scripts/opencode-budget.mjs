@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { output, pages, repoPath } from './github-api.mjs';
+import { json, output, pages, repoPath } from './github-api.mjs';
 
 const limits = { command: 3, review: 5 };
 
@@ -18,7 +18,11 @@ export async function budget({ role, number, runId, runAttempt }, history) {
   }
 
   let used = 0;
-  const expectedName = `OpenCode ${role} #${number}`;
+  const expectedName = `OpenCode ${role} PR-${number}`;
+  const current = await history.current(runId);
+  if (current.display_title !== expectedName || current.run_attempt !== runAttempt) {
+    throw new Error('Current run does not match the budget identity');
+  }
   const runs = await history.runs();
   if (runAttempt > 1 && !runs.some((run) => run.id === runId && run.run_attempt === runAttempt)) {
     throw new Error('Current run attempt is missing from Actions history');
@@ -63,6 +67,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       runAttempt: Number(process.env.GITHUB_RUN_ATTEMPT),
     },
     {
+      current: (id) => json(`${repo}/actions/runs/${id}`),
       runs: () =>
         pages(`${repo}/actions/workflows/${workflow}/runs?per_page=100`).flatMap(
           (page) => page.workflow_runs,
