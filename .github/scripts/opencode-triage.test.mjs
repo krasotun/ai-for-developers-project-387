@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { context, decision, prompt, publish } from './opencode-triage.mjs';
+import {
+  context,
+  decision,
+  failureMessage,
+  modelDiagnostics,
+  prompt,
+  publish,
+} from './opencode-triage.mjs';
 import { issueRoute } from './opencode-issues.mjs';
 
 const user = { id: 7, type: 'User', login: 'author' };
@@ -118,4 +125,31 @@ test('invalid classifications and malformed ticket graphs cannot trigger even a 
       label,
     );
   }
+});
+
+test('diagnostics count streaming events without exposing content, including a truncated tail', () => {
+  assert.deepEqual(
+    modelDiagnostics(
+      [
+        '{"type":"step_start"}',
+        '{"type":"text","part":{"text":"private task content"}}',
+        '{"type":"error","error":{"message":"private provider response"}}',
+        '{"type":',
+      ].join('\n'),
+    ),
+    { text: 1, error: 1, other: 1, invalid: 1 },
+  );
+  assert.deepEqual(modelDiagnostics(''), { text: 0, error: 0, other: 0, invalid: 0 });
+});
+
+test('failure feedback distinguishes model deadline, model error and workflow failure', () => {
+  const run = 'https://github.com/example/repo/actions/runs/5/attempts/2';
+  assert.match(failureMessage('failure', 'timeout', run), /за 2 минуты/);
+  assert.match(
+    failureMessage('failure', 'agent_failed', run),
+    /OpenCode завершил обработку с ошибкой/,
+  );
+  const preparation = failureMessage('skipped', '', run);
+  assert.match(preparation, /ошибка подготовки или публикации/);
+  assert.ok(preparation.includes(run));
 });
