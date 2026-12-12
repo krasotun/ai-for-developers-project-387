@@ -159,8 +159,11 @@ Docker-образ и публичное демо работают без вне�
 - **Событие:** `issue_comment`, только `types: [created]`. Комментарии в PR и
   fork-PR агента не запускают.
 - **Команды:** `/oc` или `/opencode`, например `/oc explain this issue`.
-  Других команд действие v1.19.6 не понимает: `/oc` и `/opencode` зашиты в
+  Других команд CLI OpenCode 1.19.6 не понимает: `/oc` и `/opencode` зашиты в
   него, вход `mentions` не читается.
+- **Версия:** воркфлоу ставит официальным установщиком CLI `1.19.6`:
+  GitHub-интеграция осталась в OpenCode 1, в OpenCode 2 команды
+  `opencode github` нет.
 - **Автор:** owner, member или collaborator. Комментарии ботов игнорируются.
   Action дополнительно требует право `write` или `admin`.
 - **Модель:** `opencode/big-pickle`, ключ хранится в GitHub Actions Secret
