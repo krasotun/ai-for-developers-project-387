@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { event, output } from './github-api.mjs';
@@ -109,9 +109,60 @@ function projectDocs() {
   return paths.map((path) => readFileSync(path, 'utf8')).join('\n');
 }
 
+export function modelDiagnostics(result) {
+  const counts = { text: 0, error: 0, other: 0, invalid: 0 };
+  for (const line of result.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const { type } = JSON.parse(line);
+      counts[type === 'text' || type === 'error' ? type : 'other']++;
+    } catch {
+      counts.invalid++;
+    }
+  }
+  return counts;
+}
+
+export function failureMessage(outcome, reason, run) {
+  const message =
+    reason === 'timeout'
+      ? 'OpenCode не завершил обработку за 2 минуты.'
+      : outcome === 'failure' && reason !== 'infra'
+        ? 'OpenCode завершил обработку с ошибкой.'
+        : 'Произошла ошибка подготовки или публикации результата.';
+  return `Триаж прервался. ${message} [Журнал запуска](${run}).`;
+}
+
 async function main(mode) {
   const { RUNNER_TEMP: temp, GITHUB_RUN_ATTEMPT, RERUN_ACTOR } = process.env;
   const file = join(temp, 'triage-context.json');
+  const result = join(temp, 'triage-result.jsonl');
+  const { MODEL_OUTCOME, MODEL_REASON } = process.env;
+  if (mode === 'diagnose') {
+    const stderr = join(temp, 'triage-stderr.txt');
+    console.log({
+      outcome: MODEL_OUTCOME,
+      reason: MODEL_REASON || 'unknown',
+      ...modelDiagnostics(existsSync(result) ? readFileSync(result, 'utf8') : ''),
+      stderrBytes: existsSync(stderr) ? statSync(stderr).size : 0,
+    });
+    return;
+  }
+  if (mode === 'report') {
+    const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
+    const run = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}`;
+    const { number } = event().issue;
+    const outcome =
+      MODEL_OUTCOME === 'success' &&
+      existsSync(result) &&
+      modelDiagnostics(readFileSync(result, 'utf8')).error
+        ? 'failure'
+        : MODEL_OUTCOME;
+    writeIssueData(`issues/${number}/comments`, {
+      body: failureMessage(outcome, MODEL_REASON, run),
+    });
+    return;
+  }
   if (mode === 'collect') {
     const data = JSON.parse(readFileSync(file, 'utf8'));
     const skill = readFileSync(join(temp, 'triage-config/skills/to-tickets/SKILL.md'), 'utf8');
@@ -138,7 +189,11 @@ async function main(mode) {
         return;
       writeFileSync(file, JSON.stringify(context(route, payload.comment, comments)));
     }
-    output({ action, generate: generate.includes(action) });
+    output({
+      action,
+      generate: generate.includes(action),
+      comment: payload.comment?.id ?? '',
+    });
   } else if (mode === 'publish') {
     if (
       payload.comment &&
@@ -146,7 +201,7 @@ async function main(mode) {
     )
       return;
     const data = JSON.parse(readFileSync(file, 'utf8'));
-    publish(data, route, readFileSync(join(temp, 'triage-result.jsonl'), 'utf8'));
+    publish(data, route, readFileSync(result, 'utf8'));
   } else throw new Error('Unknown triage mode');
 }
 

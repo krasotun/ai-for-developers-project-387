@@ -38,6 +38,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RERUN_ACTOR: ${{ github.triggering_actor }}
         run: node .github/scripts/opencode-triage.mjs route
+      - name: Acknowledge accepted comment
+        if: steps.route.outputs.generate == 'true' && steps.route.outputs.comment != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ steps.route.outputs.comment }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
       - name: Publish approved tickets
         if: steps.route.outputs.action == 'approve'
         env:
@@ -53,6 +60,7 @@ jobs:
           bash .github/scripts/install-opencode-skills.sh "$RUNNER_TEMP/triage-config" to-tickets
           node .github/scripts/opencode-triage.mjs collect
       - name: Classify and draft tickets in an isolated session
+        id: model
         if: steps.route.outputs.generate == 'true'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -60,14 +68,28 @@ jobs:
           invoke="$GITHUB_WORKSPACE/.github/scripts/opencode-invoke.sh"
           empty=$(mktemp -d "$RUNNER_TEMP/opencode-triage.XXXXXX")
           cd "$empty"
+          echo 'Starting OpenCode Big Pickle (120 second deadline).'
           env -i PATH="$PATH" HOME="$empty" GITHUB_OUTPUT="$GITHUB_OUTPUT" \
             OPENCODE_API_KEY="$OPENCODE_API_KEY" OPENCODE_DISABLE_SHARE=true \
             OPENCODE_CONFIG_CONTENT='{"autoupdate":false,"permission":"deny"}' \
-            bash "$invoke" 10m opencode run --model opencode/big-pickle --format json \
-            < "$RUNNER_TEMP/triage-prompt.txt" > "$RUNNER_TEMP/triage-result.jsonl"
+            bash "$invoke" 2m opencode run --model opencode/big-pickle --format json \
+            < "$RUNNER_TEMP/triage-prompt.txt" > "$RUNNER_TEMP/triage-result.jsonl" 2> "$RUNNER_TEMP/triage-stderr.txt"
+      - name: Record model diagnostics
+        if: "!cancelled() && steps.model.outcome != 'skipped' && steps.model.outcome != ''"
+        env:
+          MODEL_OUTCOME: ${{ steps.model.outcome }}
+          MODEL_REASON: ${{ steps.model.outputs.reason }}
+        run: node .github/scripts/opencode-triage.mjs diagnose
       - name: Recheck issue and publish the classification
         if: steps.route.outputs.generate == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RERUN_ACTOR: ${{ github.triggering_actor }}
         run: node .github/scripts/opencode-triage.mjs publish
+      - name: Report failure in the issue
+        if: failure() && steps.route.outputs.generate == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODEL_OUTCOME: ${{ steps.model.outcome }}
+          MODEL_REASON: ${{ steps.model.outputs.reason }}
+        run: node .github/scripts/opencode-triage.mjs report
