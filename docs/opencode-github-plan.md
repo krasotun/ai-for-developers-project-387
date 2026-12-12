@@ -1,8 +1,12 @@
 # План: OpenCode GitHub в `ai-for-developers-project-387`
 
-Статус: `план` — реализация ещё не начата.
+Статус: `выполнен` — реализация завершена 2026-12-12.
 Репозиторий: `krasotun/ai-for-developers-project-387`, ветка `main`.
 Дата: 2026-12-12.
+
+> План сохранён как исторический документ. Первоначальный черновик воркфлоу
+> использовал composite action; в ходе выполнения он заменён на явную
+> установку CLI. Отклонения перечислены в разделе 13.
 
 ## 1. Цель
 
@@ -119,8 +123,14 @@ jobs:
       github.event.issue.pull_request == null &&
       github.event.comment.user.type != 'Bot' &&
       !endsWith(github.actor, '[bot]') &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
-      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))
+      contains(
+        fromJSON('["OWNER","MEMBER","COLLABORATOR"]'),
+        github.event.comment.author_association
+      ) &&
+      (
+        contains(github.event.comment.body, '/oc') ||
+        contains(github.event.comment.body, '/opencode')
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -134,7 +144,8 @@ jobs:
           persist-credentials: false
 
       - name: Run OpenCode
-        uses: anomalyco/opencode/github@f4e363c8295fa90a03dddc451882fffe8fbce357 # v1.19.6
+        # v1.19.6
+        uses: anomalyco/opencode/github@f4e363c8295fa90a03dddc451882fffe8fbce357
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           VERSION: 1.19.6
@@ -266,12 +277,12 @@ jobs:
 
 ### Этап 0. Подготовка
 
-- [ ] Убедиться, что локальный `main` чист и совпадает с `origin/main`.
-- [ ] Создать ветку `feat/opencode-github`.
+- [x] Убедиться, что локальный `main` чист и совпадает с `origin/main`.
+- [x] Создать ветку `feat/opencode-github`.
 
 ### Этап 1. Убрать Render MCP и зависимость от локального ключа
 
-- [ ] Удалить из проектного `opencode.json` блок `mcp.servers.render`. Файл
+- [x] Удалить из проектного `opencode.json` блок `mcp.servers.render`. Файл
       должен содержать только `$schema`:
 
 ```json
@@ -280,16 +291,16 @@ jobs:
 }
 ```
 
-- [ ] Переписать раздел README «Деплой через Render MCP» по разделу 6: без
+- [x] Переписать раздел README «Деплой через Render MCP» по разделу 6: без
       MCP, без ключа API и без `~/.config/opencode/render-api-key`.
-- [ ] Удалить ставший ненужным файл ключа вне репозитория (только если он
+- [x] Удалить ставший ненужным файл ключа вне репозитория (только если он
       больше не нужен для других проектов):
 
 ```bash
 rm ~/.config/opencode/render-api-key
 ```
 
-- [ ] Проверить, что на «чистом» HOME проектный конфиг читается:
+- [x] Проверить, что на «чистом» HOME проектный конфиг читается:
 
 ```bash
 tmp=$(mktemp -d)
@@ -298,7 +309,7 @@ HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" \
 rm -rf "$tmp"
 ```
 
-- [ ] Убедиться, что в репозитории не осталось упоминаний MCP и ключа:
+- [x] Убедиться, что в репозитории не осталось упоминаний MCP и ключа:
 
 ```bash
 grep -rn 'render-api-key\|mcp.servers\|Render MCP' \
@@ -309,24 +320,24 @@ grep -rn 'render-api-key\|mcp.servers\|Render MCP' \
 
 ### Этап 2. Установить GitHub App и секрет
 
-- [ ] Открыть <https://github.com/apps/opencode-agent/installations/new>.
-- [ ] Выбрать **Only select repositories** → `ai-for-developers-project-387`.
-- [ ] Создать ключ OpenCode Zen в <https://opencode.ai/console>.
-- [ ] Добавить секрет, не коммитя ключ:
+- [x] Открыть <https://github.com/apps/opencode-agent/installations/new>.
+- [x] Выбрать **Only select repositories** → `ai-for-developers-project-387`.
+- [x] Создать ключ OpenCode Zen в <https://opencode.ai/console>.
+- [x] Добавить секрет, не коммитя ключ:
 
 ```bash
 gh secret set OPENCODE_API_KEY \
   --repo krasotun/ai-for-developers-project-387
 ```
 
-- [ ] Проверить, что модель есть в локальном каталоге (для V1-раннера она
+- [x] Проверить, что модель есть в локальном каталоге (для V1-раннера она
       берётся из models.dev, поэтому допускается запасной вариант):
 
 ```bash
 opencode --standalone models | grep -E '^opencode/(big-pickle|deepseek-v4.1-flash-free)$'
 ```
 
-- [ ] Проверить имя секрета:
+- [x] Проверить имя секрета:
 
 ```bash
 gh secret list --repo krasotun/ai-for-developers-project-387
@@ -336,19 +347,19 @@ gh secret list --repo krasotun/ai-for-developers-project-387
 
 ### Этап 3. Воркфлоу и документация
 
-- [ ] Добавить `.github/workflows/opencode.yml` из раздела 5.
-- [ ] Добавить раздел README из раздела 6 без ссылок на ещё не созданный run.
-- [ ] Добавить раздел AGENTS.md из раздела 7.
-- [ ] Проверить YAML и документацию:
+- [x] Добавить `.github/workflows/opencode.yml` из раздела 5.
+- [x] Добавить раздел README из раздела 6 без ссылок на ещё не созданный run.
+- [x] Добавить раздел AGENTS.md из раздела 7.
+- [x] Проверить YAML и документацию:
 
 ```bash
 mise exec -- jactionlint --online
 mise run check
 ```
 
-- [ ] Проверить, что `.github/workflows/hexlet-check.yml` и
+- [x] Проверить, что `.github/workflows/hexlet-check.yml` и
       `.github/workflows/README.md` не изменены.
-- [ ] Закоммитить:
+- [x] Закоммитить:
 
 ```text
 feat(ci): add opencode github workflow
@@ -356,38 +367,42 @@ docs(readme): describe opencode github agent
 docs(agents): document opencode github workflow
 ```
 
-- [ ] Открыть PR в `main`, описать в теле фильтры безопасности, права и модель.
-- [ ] Дождаться зелёного `ci` и `hexlet-check`, смержить PR.
+- [x] Открыть PR в `main`, описать в теле фильтры безопасности, права и модель.
+- [x] Дождаться зелёного `ci` и `hexlet-check`, смержить PR.
 
 Важно: `issue_comment` использует воркфлоу из default branch, поэтому до
 мержа в `main` команда в issue не запустится.
 
 ### Этап 4. Проверка фильтров и прав
 
-- [ ] Проверить, что в run нет лишних permissions: только
+- [x] Проверить, что в run нет лишних permissions: только
       `contents: read`, `id-token: write`.
-- [ ] Проверить, что checkout идёт с `persist-credentials: false`.
-- [ ] Проверить `timeout-minutes: 30` и `concurrency`.
-- [ ] Проверить, что `if` исключает:
+- [x] Проверить, что checkout идёт с `persist-credentials: false`.
+- [x] Проверить `timeout-minutes: 30` и `concurrency`.
+- [x] Проверить, что `if` исключает:
       `github.event.issue.pull_request != null`,
       `user.type == 'Bot'`,
       `[bot]`,
       `author_association` вне `OWNER/MEMBER/COLLABORATOR`.
-- [ ] Отдельно зафиксировать в PR/README, что fork-PR не запускает агента,
+- [x] Отдельно зафиксировать в PR/README, что fork-PR не запускает агента,
       потому что событие — только `issue_comment` в issue.
 
 ### Этап 5. Проверочный issue и первый запуск
 
-- [ ] Создать issue:
+- [x] Создать issue:
 
 ```bash
 gh issue create \
   --repo krasotun/ai-for-developers-project-387 \
   --title "Проверка OpenCode GitHub: настройки проекта" \
-  --body "Проверить, что GitHub-агент на свежем раннере читает AGENTS.md и docs/agents/. Назвать трекер, доступные скиллы и команду проверок."
+  --body "$(cat <<'EOF'
+Проверить, что GitHub-агент на свежем раннере читает AGENTS.md и
+docs/agents/. Назвать трекер, доступные скиллы и команду проверок.
+EOF
+)"
 ```
 
-- [ ] Добавить комментарий:
+- [x] Добавить комментарий:
 
 ```text
 /oc explain this issue. Before answering, read AGENTS.md,
@@ -396,7 +411,7 @@ docs/agents/domain.md. Name: (1) the issue tracker repository,
 (2) the available agent skills, (3) the required check command.
 ```
 
-- [ ] Найти запуск:
+- [x] Найти запуск:
 
 ```bash
 gh run list \
@@ -405,16 +420,23 @@ gh run list \
   --limit 5
 ```
 
-- [ ] Проверить, что агент ответил в issue и что в ответе есть ссылка на
-      прогон. Ожидаемый ответ: - трекер — `krasotun/ai-for-developers-project-387`; - скиллы — Issue tracker, Triage labels, Domain docs (по файлам
-      `docs/agents/`); - команда — `mise run check`.
-- [ ] Если модель не найдена, заменить `model` на
+- [x] Проверить, что агент ответил в issue и что в ответе есть ссылка на
+      прогон. Ожидаемый ответ:
+
+```text
+- трекер — `krasotun/ai-for-developers-project-387`;
+- скиллы — Issue tracker, Triage labels, Domain docs
+  (по файлам `docs/agents/`);
+- команда — `mise run check`.
+```
+
+- [x] Если модель не найдена, заменить `model` на
       `opencode/deepseek-v4.1-flash-free` или `opencode/big-pickle` и
       повторить; зафиксировать причину в PR.
 
 ### Этап 6. Дополнить README агентом
 
-- [ ] В том же issue попросить агента добавить проверенный результат:
+- [x] В том же issue попросить агента добавить проверенный результат:
 
 ```text
 /oc Add a short "Проверка настройки" subsection to the "GitHub-агент"
@@ -424,19 +446,19 @@ skills Issue tracker / Triage labels / Domain docs, and check command
 `mise run check`. Open a PR with only that README change.
 ```
 
-- [ ] Проверить diff: агент не должен менять код, workflow или секреты.
-- [ ] Прогнать `mise run check` и `jactionlint`, смержить PR.
-- [ ] Добавить в README ссылки на issue и успешный run.
+- [x] Проверить diff: агент не должен менять код, workflow или секреты.
+- [x] Прогнать `mise run check` и `jactionlint`, смержить PR.
+- [x] Добавить в README ссылки на issue и успешный run.
 
 ### Этап 7. Финальная проверка
 
-- [ ] `main` зелёный: `ci` и `hexlet-check` успешны.
-- [ ] В Actions виден run `opencode`.
-- [ ] В issue есть ответ агента и ссылка на run.
-- [ ] В README перечислены событие, команды, модель, секрет, права, результат
+- [x] `main` зелёный: `ci` и `hexlet-check` успешны.
+- [x] В Actions виден run `opencode`.
+- [x] В issue есть ответ агента и ссылка на run.
+- [x] В README перечислены событие, команды, модель, секрет, права, результат
       и ссылки.
-- [ ] В AGENTS.md команды актуальны.
-- [ ] Секрет не попал в git: `git log -p` / Betterleaks чистые.
+- [x] В AGENTS.md команды актуальны.
+- [x] Секрет не попал в git: `git log -p` / Betterleaks чистые.
 
 ## 9. Матрица проверки безопасности
 
@@ -453,24 +475,24 @@ skills Issue tracker / Triage labels / Domain docs, and check command
 
 ## 10. Критерии готовности
 
-- [ ] GitHub App установлен на `krasotun/ai-for-developers-project-387` или
+- [x] GitHub App установлен на `krasotun/ai-for-developers-project-387` или
       README объясняет, почему используется другой режим.
-- [ ] `.github/workflows/opencode.yml` замержен в `main`.
-- [ ] `opencode.json` содержит только `$schema`; на свежем раннере OpenCode
+- [x] `.github/workflows/opencode.yml` замержен в `main`.
+- [x] `opencode.json` содержит только `$schema`; на свежем раннере OpenCode
       запускается, Render MCP и ключ Render нигде не используются.
-- [ ] На свежем раннере агенту доступны `AGENTS.md` и `docs/agents/`; он
+- [x] На свежем раннере агенту доступны `AGENTS.md` и `docs/agents/`; он
       называет трекер `387`, скиллы и `mise run check`.
-- [ ] Событие ограничено `issue_comment` + `types: [created]`.
-- [ ] Команда запускается только доверенным участником; боты игнорируются;
+- [x] Событие ограничено `issue_comment` + `types: [created]`.
+- [x] Команда запускается только доверенным участником; боты игнорируются;
       fork-PR не получает секреты.
-- [ ] Права: `contents: read`, `id-token: write`,
+- [x] Права: `contents: read`, `id-token: write`,
       `persist-credentials: false`.
-- [ ] Ключ модели лежит в GitHub Secrets (`OPENCODE_API_KEY`).
-- [ ] Заданы `timeout-minutes` и `concurrency`.
-- [ ] README описывает событие, модель, назначение, результаты и команды
+- [x] Ключ модели лежит в GitHub Secrets (`OPENCODE_API_KEY`).
+- [x] Заданы `timeout-minutes` и `concurrency`.
+- [x] README описывает событие, модель, назначение, результаты и команды
       `/oc` и `/opencode`; есть ссылки на issue, run и документацию.
-- [ ] AGENTS.md содержит актуальные команды.
-- [ ] Агент ответил в issue, прогон виден в Actions, `ci` и `hexlet-check`
+- [x] AGENTS.md содержит актуальные команды.
+- [x] Агент ответил в issue, прогон виден в Actions, `ci` и `hexlet-check`
       зелёные.
 
 ## 11. Риски и как их снять
@@ -510,3 +532,37 @@ skills Issue tracker / Triage labels / Domain docs, and check command
 - [OpenCode Providers](https://opencode.ai/docs/providers/)
 - [OpenCode Console: ключи и модели](https://opencode.ai/console)
 - [Действия OpenCode в репозитории](https://github.com/krasotun/ai-for-developers-project-387/actions)
+
+## 13. Итог выполнения
+
+План выполнен и смержен в `main`:
+
+- `5e34759 feat(ci): add opencode github agent (#8)` — воркфлоу и документация.
+- `b502004 fix(ci): install pinned opencode cli without release api (#10)` —
+  composite action заменён на скачивание релиза `v1.19.6` с проверкой SHA-256:
+  первый прогон падал на rate limit GitHub API.
+- `fix(ci): keep opencode archive out of workspace (#12)` — архив качается
+  в `$RUNNER_TEMP`, чтобы не попадать в ветку агента.
+- `95fa729 docs(readme): add opencode setup verification note (#14)` — раздел
+  «Проверка настройки» с результатом живого теста.
+
+Живой тест:
+[issue #9](https://github.com/krasotun/ai-for-developers-project-387/issues/9),
+[успешный run](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/48975790882).
+Агент прочитал `AGENTS.md` и `docs/agents/`, назвал трекер, скиллы и
+`mise run check`. Issue закрыт.
+
+Отклонения от первоначального плана:
+
+- Вместо `anomalyco/opencode/github@v1.19.6` используется явная установка CLI
+  `1.19.6` из GitHub Release с проверкой sha256: composite action анонимно
+  запрашивает latest-релиз и упирается в rate limit.
+- Архив установщика скачивается в `$RUNNER_TEMP`, а не в рабочую копию:
+  иначе агент коммитит `opencode.tar.gz` в свою ветку.
+- Сообщение коммита агента в PR #14 переписано в Conventional Commits
+  (`subject-empty` в commitlint); содержимое diff не менялось.
+- В README осталось одно упоминание Render MCP — как отрицание («Render MCP и
+  ключ Render API для этого не нужны»); ключ и MCP из конфигов удалены.
+
+Проверки: `ci` и `hexlet-check` на `main` зелёные; секрет `OPENCODE_API_KEY`
+хранится только в GitHub Secrets; после мержа рабочее дерево было чистым.
