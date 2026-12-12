@@ -1,42 +1,174 @@
 name: opencode
+run-name: OpenCode command #${{ github.event.issue.number || github.event.pull_request.number }}
 
 on:
   # jactionlint ignore=dangerous-triggers
-  # issue_comment намеренно: команда приходит из issue. Запуск разрешён только
-  # доверенным авторам, боты и PR отсекаются в if, секреты в PR/fork не попадают.
+  # Both comment events use the default branch. The gate verifies sender permissions
+  # and the current PR repository before the agent job receives credentials.
   issue_comment:
     types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+permissions: {}
 
 concurrency:
-  group: opencode-${{ github.event.issue.number }}
+  group: opencode-command-${{ github.event.issue.number || github.event.pull_request.number }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
-  opencode:
-    if: |
-      github.event.issue.pull_request == null &&
-      github.event.comment.user.type != 'Bot' &&
-      !endsWith(github.actor, '[bot]') &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+  gate:
+    if: >-
+      github.event.comment.user.type == 'User' &&
       (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 3
     permissions:
       contents: read
-      id-token: write
+      pull-requests: read
+    outputs:
+      allowed: ${{ steps.context.outputs.allowed }}
+      number: ${{ steps.context.outputs.number }}
+      sha: ${{ steps.context.outputs.sha }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
           persist-credentials: false
-
-      - name: Install OpenCode
-        uses: ./.github/actions/install-opencode
-
-      - name: Run OpenCode
+      - name: Check command and target
+        id: context
         env:
+          GH_TOKEN: ${{ github.token }}
+          RERUN_ACTOR: ${{ github.triggering_actor }}
+        run: node .github/scripts/opencode-context.mjs command
+      - name: Record gate failure
+        if: failure()
+        run: echo 'Нужен человек — `infra`. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
+
+  agent:
+    name: OpenCode command #${{ needs.gate.outputs.number }}
+    needs: gate
+    if: needs.gate.outputs.allowed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+      id-token: write
+    services:
+      postgres:
+        image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_DB: calendar
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    outputs:
+      budget: ${{ steps.budget.outputs.allowed }}
+      used: ${{ steps.budget.outputs.used }}
+      limit: ${{ steps.budget.outputs.limit }}
+      prepare: ${{ steps.prepare.outcome }}
+      invoke: ${{ steps.invoke.outcome }}
+      reason: ${{ steps.invoke.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check permissions and target again
+        id: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RERUN_ACTOR: ${{ github.triggering_actor }}
+        run: node .github/scripts/opencode-context.mjs command
+      - name: Check PR attempt budget
+        id: budget
+        if: steps.recheck.outputs.allowed == 'true' && steps.recheck.outputs.sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.gate.outputs.number }}
+        run: node .github/scripts/opencode-budget.mjs command "$PR_NUMBER"
+      - name: Install OpenCode
+        if: steps.recheck.outputs.allowed == 'true' && steps.budget.outputs.allowed != 'false'
+        uses: ./.github/actions/install-opencode
+      - name: Install development tools
+        timeout-minutes: 5
+        if: steps.recheck.outputs.allowed == 'true' && steps.budget.outputs.allowed != 'false'
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: '2026.11.14'
+      - name: Prepare dependencies and commit message check
+        id: prepare
+        if: steps.recheck.outputs.allowed == 'true' && steps.budget.outputs.allowed != 'false'
+        timeout-minutes: 12
+        run: |
+          config="$RUNNER_TEMP/opencode-config"
+          bash .github/scripts/install-opencode-skills.sh "$config"
+          echo "OPENCODE_CONFIG_DIR=$config" >> "$GITHUB_ENV"
+          mise run deps
+          hooks="$RUNNER_TEMP/opencode-hooks"
+          mkdir -p "$hooks"
+          cat > "$hooks/commit-msg" <<'HOOK'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          root=$(git rev-parse --show-toplevel)
+          message=$(realpath "$1")
+          cd "$root/frontend"
+          mise exec -- npx --no-install commitlint --edit "$message"
+          HOOK
+          chmod +x "$hooks/commit-msg"
+          git config core.hooksPath "$hooks"
+      - name: Confirm target before calling the model
+        id: final
+        if: steps.prepare.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RERUN_ACTOR: ${{ github.triggering_actor }}
+        run: node .github/scripts/opencode-context.mjs command
+      - name: Run OpenCode
+        id: invoke
+        if: steps.final.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           MODEL: opencode/big-pickle
           USE_GITHUB_TOKEN: 'false'
-        run: opencode github run
+          OPENCODE_PERMISSION: >-
+            {"bash":{"git push":"deny","git push *":"deny","gh *":"deny",
+            "gh issue view *":"allow","gh pr view *":"allow",
+            "gh api repos/*":"allow","gh api * -X *":"deny","gh api * --method *":"deny",
+            "gh api * -f *":"deny","gh api * -F *":"deny"}}
+        run: bash .github/scripts/opencode-invoke.sh 30m opencode github run
+
+  report:
+    needs: [gate, agent]
+    if: >-
+      !cancelled() &&
+      (needs.agent.result == 'failure' || needs.agent.outputs.budget == 'false')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report interruption
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROLE: command
+          TARGET: ${{ needs.gate.outputs.sha != '' && needs.gate.outputs.number || '' }}
+          HEAD_SHA: ${{ needs.gate.outputs.sha }}
+          GATE: ${{ needs.gate.result }}
+          BUDGET: ${{ needs.agent.outputs.budget }}
+          USED: ${{ needs.agent.outputs.used }}
+          LIMIT: ${{ needs.agent.outputs.limit }}
+          PREPARE: ${{ needs.agent.outputs.prepare }}
+          INVOKE: ${{ needs.agent.outputs.invoke }}
+          AGENT_REASON: ${{ needs.agent.outputs.reason }}
+        run: node .github/scripts/opencode-report.mjs
