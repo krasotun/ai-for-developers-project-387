@@ -87,7 +87,10 @@ Docker-образ и публичное демо работают без вне�
 данные сбрасываются. Бесплатный сервис Render засыпает после 15 минут без
 запросов, поэтому первый запрос после паузы может идти дольше.
 
-### Деплой через Render MCP
+### Деплой на Render
+
+Деплой выполняется вручную через [dashboard Render](https://dashboard.render.com/).
+Ключ Render API, Render MCP и файл `opencode.json` для этого не нужны.
 
 #### Обновление публичного демо
 
@@ -97,28 +100,20 @@ Docker-образ и публичное демо работают без вне�
 [`386`](https://github.com/krasotun/ai-for-developers-project-386):
 
 1. Запушьте изменения в `feat/docker-deploy`: `git push origin feat/docker-deploy`.
-2. Попросите агента через Render MCP запустить деплой последнего коммита
-   сервиса `hexlet-calendar-386`. Вручную это можно сделать на
-   [странице сервиса](https://dashboard.render.com/web/srv-dc6l80u8bjmc738ccrp0):
-   **Manual Deploy → Deploy latest commit**. Деплой только по пушу требует
-   подключённой интеграции Render с GitHub.
+2. На [странице сервиса](https://dashboard.render.com/web/srv-dc6l80u8bjmc738ccrp0)
+   запустите **Manual Deploy → Deploy latest commit**. Деплой только по пушу
+   требует подключённой интеграции Render с GitHub.
 3. После статуса **Live** проверьте
    [`/health`](https://hexlet-calendar-386-q0p0.onrender.com/health) и откройте
    [публичное демо](https://hexlet-calendar-386-q0p0.onrender.com/).
 
-#### Подключение MCP и создание нового сервиса
+#### Создание нового сервиса
 
-1. Создайте [ключ Render API](https://render.com/docs/api-keys) с доступом
-   к нужному рабочему пространству. Для создания сервиса нужны права
-   **Read & write** на **Services**. Сохраните только значение ключа в файле
-   `~/.config/opencode/render-api-key` вне репозитория с правами `600`.
-2. Из корня репозитория проверьте подключение командой `opencode mcp list`.
-   Проектный `opencode.json` подключает [Render MCP](https://render.com/docs/mcp-server)
-   и содержит только ссылку на этот файл.
-3. Опубликуйте ветку с `Dockerfile` на GitHub. Попросите агента создать
-   веб-сервис из этой ветки в нужном рабочем пространстве Render с
-   `runtime: docker`, `plan: free` и путём `./Dockerfile`. После выкладки
-   проверьте `/health` по выданному публичному URL.
+1. Опубликуйте ветку с `Dockerfile` на GitHub.
+2. В dashboard Render выберите **New → Web Service**, подключите репозиторий и
+   ветку, укажите `runtime: docker`, `plan: free` и путь `./Dockerfile`.
+   Health check — `/health`.
+3. После выкладки проверьте `/health` по выданному публичному URL.
 
 ### Обновление API-контракта
 
@@ -155,6 +150,40 @@ Docker-образ и публичное демо работают без вне�
 в issue #5–#10 исходного репозитория. Термины проекта собраны в
 [`GLOSSARY.md`](GLOSSARY.md).
 
+## GitHub-агент
+
+В репозитории установлен [OpenCode Agent](https://github.com/apps/opencode-agent).
+Воркфлоу [`.github/workflows/opencode.yml`](.github/workflows/opencode.yml)
+запускается по комментарию в issue.
+
+- **Событие:** `issue_comment`, только `types: [created]`. Комментарии в PR и
+  fork-PR агента не запускают.
+- **Команды:** `/oc` или `/opencode`, например `/oc explain this issue`.
+  Других команд действие v1.19.6 не понимает: `/oc` и `/opencode` зашиты в
+  него, вход `mentions` не читается.
+- **Автор:** owner, member или collaborator. Комментарии ботов игнорируются.
+  Action дополнительно требует право `write` или `admin`.
+- **Модель:** `opencode/big-pickle`, ключ хранится в GitHub Actions Secret
+  `OPENCODE_API_KEY`.
+- **Права:** `contents: read`, `id-token: write`; checkout выполняется с
+  `persist-credentials: false`. OIDC-токен обменивается на токен установки
+  GitHub App, поэтому комментарии и PR создаются от имени приложения.
+- **Ограничения:** тайм-аут 30 минут; запуски по одному issue
+  сериализуются через `concurrency`.
+- **Результат:** ответ в issue и ссылка на прогон в Actions. Если агент
+  изменил код, он создаёт ветку и pull request.
+
+Если установить GitHub App нельзя, возможен режим `use_github_token: true`:
+вместо OIDC используется `GITHUB_TOKEN`, нужны `contents: write`,
+`pull-requests: write`, `issues: write`, а checkout — с
+`persist-credentials: true`. В этом проекте используется режим GitHub App.
+
+Ссылки: [документация OpenCode GitHub](https://opencode.ai/docs/github/),
+[установка GitHub App](https://opencode.ai/docs/github/#installation),
+[параметры `model`](https://opencode.ai/docs/github/#configuration),
+[страница OpenCode GitHub App](https://github.com/apps/opencode-agent),
+[ключи провайдеров](https://opencode.ai/docs/providers/).
+
 ## Quality gates
 
 ### Основной прогон
@@ -171,14 +200,14 @@ HTTP-тесты создают отдельные базы. Если PostgreSQL 
 подключения к служебной базе с правом `CREATEDB`. Для daemons:
 `Host=127.0.0.1;Port=15432;Database=postgres;Username=postgres`.
 
-| Что проверяется | Инструменты |
-| --- | --- |
-| Backend | Сборка с предупреждениями как ошибками, `dotnet format`, xUnit (smoke и полный набор HTTP-тестов), Coverlet. |
-| Frontend | Сборка Angular с проверкой шаблонов и размеров бандлов, ESLint для TypeScript и шаблонов, Stylelint, Prettier, Vitest. |
-| Зависимости и архитектура фронтенда | Knip в режиме `--dependencies`; dependency-cruiser проверяет циклы и правила слоёв. |
-| API-контракт | Vacuum проверяет OpenAPI; `check:contract` сверяет три сгенерированных артефакта с TypeSpec. |
-| SQL-миграции | Squawk проверяет миграции для PostgreSQL 18, sqruff — синтаксис и стиль. |
-| Документация | rumdl проверяет `README.md`, typos ищет опечатки, agnix проверяет корневой `AGENTS.md`. |
+| Что проверяется                     | Инструменты                                                                                                            |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Backend                             | Сборка с предупреждениями как ошибками, `dotnet format`, xUnit (smoke и полный набор HTTP-тестов), Coverlet.           |
+| Frontend                            | Сборка Angular с проверкой шаблонов и размеров бандлов, ESLint для TypeScript и шаблонов, Stylelint, Prettier, Vitest. |
+| Зависимости и архитектура фронтенда | Knip в режиме `--dependencies`; dependency-cruiser проверяет циклы и правила слоёв.                                    |
+| API-контракт                        | Vacuum проверяет OpenAPI; `check:contract` сверяет три сгенерированных артефакта с TypeSpec.                           |
+| SQL-миграции                        | Squawk проверяет миграции для PostgreSQL 18, sqruff — синтаксис и стиль.                                               |
+| Документация                        | rumdl проверяет `README.md`, typos ищет опечатки, agnix проверяет корневой `AGENTS.md`.                                |
 
 ### Браузерный тест
 
@@ -211,11 +240,11 @@ docker compose exec postgres dropdb -U postgres calendar_e2e
 
 Дополнительно на pull request запускаются проверки относительно базы PR:
 
-| Локальная команда | Условие прохождения |
-| --- | --- |
-| `mise run check:api-breaking` | oasdiff не обнаружил ломающих изменений OpenAPI. |
+| Локальная команда              | Условие прохождения                                                                                             |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `mise run check:api-breaking`  | oasdiff не обнаружил ломающих изменений OpenAPI.                                                                |
 | `mise run check:diff-coverage` | diff-cover: не менее 80% покрытия изменённых строк по отчётам обеих частей. Сначала запустите `mise run check`. |
-| `mise run frontend:mutation` | StrykerJS: мутационный балл от 60% для изменённых исходников Angular. |
+| `mise run frontend:mutation`   | StrykerJS: мутационный балл от 60% для изменённых исходников Angular.                                           |
 
 Локально эти команды сравнивают изменения с `origin/main`; другую базу можно
 задать через `QUALITY_BASE`.

@@ -57,3 +57,11 @@ Default canonical labels: `needs-triage`, `needs-info`, `ready-for-agent`, `read
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## GitHub-агент
+
+- Воркфлоу `.github/workflows/opencode.yml` запускается командой `/oc` или
+  `/opencode` в issue.
+- Перед PR агент запускает `mise run check`; для API-контракта действуют
+  правила раздела «API-контракт».
+- Модель и секрет описаны в README, раздел «GitHub-агент».
