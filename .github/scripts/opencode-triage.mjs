@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createInterface } from 'node:readline';
 import { event, output } from './github-api.mjs';
 import { getIssueData, issueRoute, proposalBody, writeIssueData } from './opencode-issues.mjs';
 
@@ -109,6 +110,21 @@ function projectDocs() {
   return paths.map((path) => readFileSync(path, 'utf8')).join('\n');
 }
 
+export function cliLogMessage(line) {
+  if (/balance is empty|insufficient.quota/i.test(line))
+    return 'Provider reported exhausted balance or quota.';
+  if (/rate.limit|too many requests/i.test(line)) return 'Provider reported a rate limit.';
+  if (/\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b/.test(line))
+    return 'OpenCode reported a network error.';
+  const status = /\bstatusCode:\s*(4\d\d|5\d\d)\b/.exec(line);
+  if (status) return `Provider request failed with HTTP ${status[1]}.`;
+  if (/llm runtime selected/.test(line)) return 'OpenCode selected the model runtime.';
+  if (/\bservice=llm\b/.test(line)) return 'OpenCode entered the model request step.';
+  if (/\bstream error\b/.test(line)) return 'OpenCode reported a stream error.';
+  if (/\bretrying\b/i.test(line)) return 'OpenCode is retrying.';
+  if (/^INFO .*\bservice=default\b.*\bversion=/.test(line)) return 'OpenCode CLI initialized.';
+}
+
 export function modelDiagnostics(result) {
   const counts = { text: 0, error: 0, other: 0, invalid: 0 };
   for (const line of result.split('\n')) {
@@ -134,6 +150,17 @@ export function failureMessage(outcome, reason, run) {
 }
 
 async function main(mode) {
+  if (mode === 'stream-logs') {
+    let previous;
+    for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+      const message = cliLogMessage(line);
+      if (message && message !== previous) {
+        console.log(message);
+        previous = message;
+      }
+    }
+    return;
+  }
   const { RUNNER_TEMP: temp, GITHUB_RUN_ATTEMPT, RERUN_ACTOR } = process.env;
   const file = join(temp, 'triage-context.json');
   const result = join(temp, 'triage-result.jsonl');

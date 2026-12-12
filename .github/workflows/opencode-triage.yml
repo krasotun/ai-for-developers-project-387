@@ -66,14 +66,16 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           invoke="$GITHUB_WORKSPACE/.github/scripts/opencode-invoke.sh"
+          diagnostics="$GITHUB_WORKSPACE/.github/scripts/opencode-triage.mjs"
           empty=$(mktemp -d "$RUNNER_TEMP/opencode-triage.XXXXXX")
           cd "$empty"
           echo 'Starting OpenCode Big Pickle (120 second deadline).'
           env -i PATH="$PATH" HOME="$empty" GITHUB_OUTPUT="$GITHUB_OUTPUT" \
             OPENCODE_API_KEY="$OPENCODE_API_KEY" OPENCODE_DISABLE_SHARE=true \
             OPENCODE_CONFIG_CONTENT='{"autoupdate":false,"permission":"deny"}' \
-            bash "$invoke" 2m opencode run --model opencode/big-pickle --format json \
-            < "$RUNNER_TEMP/triage-prompt.txt" > "$RUNNER_TEMP/triage-result.jsonl" 2> "$RUNNER_TEMP/triage-stderr.txt"
+            bash "$invoke" 2m opencode run --model opencode/big-pickle --format json --print-logs --log-level INFO \
+            < "$RUNNER_TEMP/triage-prompt.txt" > "$RUNNER_TEMP/triage-result.jsonl" \
+            2> >(tee "$RUNNER_TEMP/triage-stderr.txt" | node "$diagnostics" stream-logs >&2)
       - name: Record model diagnostics
         if: "!cancelled() && steps.model.outcome != 'skipped' && steps.model.outcome != ''"
         env:
