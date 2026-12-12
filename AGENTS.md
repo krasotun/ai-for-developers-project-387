@@ -62,6 +62,9 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 - Воркфлоу `.github/workflows/opencode.yml` запускается командой `/oc` или
   `/opencode` в issue.
+- Автотриаж новых issues — `.github/workflows/opencode-triage.yml`: агент ставит
+  один label триажа и комментирует, код не меняет. Список labels — в
+  `docs/agents/triage-labels.md`.
 - Перед PR агент запускает `mise run check`; для API-контракта действуют
   правила раздела «API-контракт».
 - Модель и секрет описаны в README, раздел «GitHub-агент».
