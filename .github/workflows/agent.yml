@@ -4,7 +4,7 @@ run-name: >-
     && format('Agent command PR-{0}', github.event.issue.number || github.event.pull_request.number)
     || format('{0} · Issue #{1}',
       !startsWith(github.event.comment.body, '/agent') && 'Комментарий'
-      || contains(github.event.issue.labels.*.name, 'needs-info') && github.event.issue.user.id == github.event.comment.user.id && 'Повторный триаж'
+      || (contains(github.event.issue.labels.*.name, 'needs-info') || contains(github.event.issue.labels.*.name, 'ready-for-human')) && github.event.issue.user.id == github.event.comment.user.id && 'Повторный триаж'
       || startsWith(github.event.comment.body, '/agent approve ') && 'Публикация тикетов'
       || github.event.comment.body == '/agent implement-spec' && 'Запрос на реализацию'
       || 'Подготовка тикетов', github.event.issue.number) }}

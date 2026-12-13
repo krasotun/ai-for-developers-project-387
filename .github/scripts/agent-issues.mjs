@@ -31,15 +31,11 @@ export async function mayWrite(login, get) {
 }
 
 function routeFor(issue, action, comment) {
-  if (
-    issue.pull_request ||
-    issue.state !== 'open' ||
-    !trusted(issue) ||
-    has(issue, 'wontfix') ||
-    has(issue, 'ready-for-human')
-  )
+  if (issue.pull_request || issue.state !== 'open' || !trusted(issue) || has(issue, 'wontfix'))
     return null;
-  const waiting = has(issue, 'needs-info');
+  const human = has(issue, 'ready-for-human');
+  const waiting = has(issue, 'needs-info') || human;
+  if (human && has(issue, 'needs-info')) return null;
   const ready = has(issue, 'ready-for-agent');
   if (action === 'opened') return waiting || ready ? null : { action: 'triage' };
   if (action !== 'created' || !trusted(comment) || (waiting && ready)) return null;
@@ -63,11 +59,13 @@ export async function issueRoute(payload, get, rerunActor) {
   const current = await get(`issues/${issue.number}`);
   if (
     routeFor(current, action, comment)?.action !== requested.action ||
+    has(issue, 'ready-for-human') !== has(current, 'ready-for-human') ||
     !(await mayWrite(current.user.login, get)) ||
     (comment && comment.user.id !== current.user.id && !(await mayWrite(comment.user.login, get)))
   )
     return null;
-  if (requested.action === 'tickets' && current.sub_issues_summary?.total) return null;
+  if (['tickets', 'retriage'].includes(requested.action) && current.sub_issues_summary?.total)
+    return null;
   return { ...requested, issue: current };
 }
 

@@ -60,7 +60,11 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 ## GitHub-агент
 
-- В issue с `needs-info` повторный триаж запускает только новый комментарий
+- Админка владельца уже существует по адресу `/admin`. Маршруты находятся в
+  `frontend/src/app/app.routes.ts`, формы в `frontend/src/app/pages/admin/`,
+  русские подписи в `frontend/public/i18n/ru.json`. Проверь исходники перед
+  выводами о наличии функций. Не расширяй задачу без оснований.
+- Для `needs-info` и `ready-for-human` повторный триаж запускает новый комментарий
   автора, начинающийся с `/agent`. Для `ready-for-agent` команда
   `/agent to-tickets` или `/agent` с замечаниями запрашивает проект тикетов.
   До согласования допускаются только метка триажа и комментарий.

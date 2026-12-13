@@ -53,9 +53,7 @@ jobs:
         run: node .github/scripts/agent-issues.mjs approve
       - name: Prepare issue and ticket context
         if: steps.route.outputs.generate == 'true'
-        run: |
-          bash .github/scripts/install-agent-skills.sh "$RUNNER_TEMP/triage-config" to-tickets
-          node .github/scripts/agent-triage.mjs collect
+        run: bash .github/scripts/install-agent-skills.sh "$RUNNER_TEMP/triage-config" to-tickets
       - name: Classify and draft tickets in an isolated session
         id: model
         if: steps.route.outputs.generate == 'true'
