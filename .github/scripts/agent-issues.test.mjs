@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { admit } from './opencode-context.mjs';
-import { approvedTickets, issueRoute, proposalBody } from './opencode-issues.mjs';
+import { admit } from './agent-context.mjs';
+import { approvedTickets, issueRoute, proposalBody } from './agent-issues.mjs';
 
 const owner = { type: 'User', login: 'owner', id: 1 };
 const reviewer = { type: 'User', login: 'reviewer', id: 2 };
@@ -76,7 +76,7 @@ function fixture(label = 'ready-for-agent') {
   });
   const run = (comment) => admit('command', 'issue_comment', payload(comment), get);
   const proposal = add(proposalBody(issue, tickets, 'Готово'), bot);
-  const approval = add(proposal.body.match(/\/oc approve [a-f0-9]+/)[0], reviewer);
+  const approval = add(proposal.body.match(/\/agent approve [a-f0-9]+/)[0], reviewer);
   async function publish(save = write) {
     const route = await issueRoute(payload(approval), get);
     await approvedTickets(route, approval, get, save);
@@ -117,21 +117,21 @@ test('issue #25 requires an explicit author command for every clarification', as
   const f = fixture('needs-info');
   for (const body of [
     'На странице /admin',
-    'Пример /oc текст',
-    '    /oc пример кода',
-    '/oc/config',
-    '/opencode-test',
-    '> /oc уточнение',
+    'Пример /agent текст',
+    '    /agent пример кода',
+    '/agent/config',
+    '/agent-test',
+    '> /agent уточнение',
   ]) {
     assert.equal(await f.run(f.add(body)), null);
   }
-  for (const body of ['/oc', '/opencode', '/oc\nСиняя кнопка', '/opencode подробнее']) {
+  for (const body of ['/agent', '/AGENT', '/agent\nСиняя кнопка', '/agent подробнее']) {
     assert.deepEqual(await f.run(f.add(body)), { triage: 'retriage' });
   }
-  assert.equal(await f.run(f.add('/oc answer', reviewer)), null);
-  assert.equal(await f.run(f.add('/oc answer', bot)), null);
-  assert.equal(await f.run(f.add('/oc implement-spec')), null);
-  const old = f.payload(f.add('/oc answer'));
+  assert.equal(await f.run(f.add('/agent answer', reviewer)), null);
+  assert.equal(await f.run(f.add('/agent answer', bot)), null);
+  assert.equal(await f.run(f.add('/agent implement-spec')), null);
+  const old = f.payload(f.add('/agent answer'));
   for (const name of ['ready-for-agent', 'needs-triage', 'ready-for-human', 'wontfix']) {
     f.issue.labels = [{ name }];
     assert.equal(await issueRoute(old, f.get), null);
@@ -143,14 +143,19 @@ test('issue #25 requires an explicit author command for every clarification', as
 
 test('generic commands request only a draft, reserved commands must be explicit', async () => {
   const f = fixture();
-  for (const text of ['/oc to-tickets', '/opencode revise', '/oc']) {
+  for (const text of ['/agent to-tickets', '/agent revise', '/agent']) {
     assert.deepEqual(await f.run(f.add(text)), { triage: 'tickets' });
   }
-  for (const text of ['comment', '/oc/config', '/oc approve xxx', '/oc implement-spec extra']) {
+  for (const text of [
+    'comment',
+    '/agent/config',
+    '/agent approve xxx',
+    '/agent implement-spec extra',
+  ]) {
     assert.equal(await f.run(f.add(text)), null);
   }
   assert.deepEqual(await f.run(f.approval), { triage: 'approve' });
-  await assert.rejects(f.run(f.add('/oc implement-spec')), /Approve and publish/);
+  await assert.rejects(f.run(f.add('/agent implement-spec')), /Approve and publish/);
   assert.deepEqual(f.created, []);
   f.permissions.reviewer = 'read';
   assert.equal(await f.run(f.approval), null);
@@ -185,7 +190,7 @@ test('publication recovers unlinked issues, adds native dependencies once and ad
   assert.deepEqual(f.linked, f.created);
   assert.deepEqual(f.edges, [f.created[0]]);
   assert.equal(f.comments.length, 3);
-  assert.deepEqual(await f.run(f.add('/opencode implement-spec')), {
+  assert.deepEqual(await f.run(f.add('/agent implement-spec')), {
     number: 25,
     sha: '',
     approval: f.approval.html_url,
@@ -208,7 +213,7 @@ test('forged, superseded and edited proposals cannot publish tickets', async () 
       f.add(proposalBody(f.issue, [tickets[0]], 'Новый проект'), bot);
     },
     (f) => {
-      f.approval.body = '/oc approve 0123456789abcdef';
+      f.approval.body = '/agent approve 0123456789abcdef';
     },
   ]) {
     const f = fixture();
@@ -254,6 +259,6 @@ test('implementation rechecks human approval, issue, receipt, ticket contents an
     const f = fixture();
     await f.publish();
     change(f);
-    await assert.rejects(f.run(f.add('/oc implement-spec')));
+    await assert.rejects(f.run(f.add('/agent implement-spec')));
   }
 });

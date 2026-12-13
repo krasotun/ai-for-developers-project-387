@@ -15,11 +15,11 @@ When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the 
 The triage workflow classifies new issues from trusted authors when they have
 no triage label or only `needs-triage`. On an open `needs-info` issue, an answer
 from the original author triggers another triage pass only when it starts
-with the standalone command `/oc` or `/opencode`.
+with the standalone command `/agent`.
 Other labels are preserved. Only a human may set `wontfix`.
 
 For `ready-for-agent`, the workflow proposes a breakdown using `to-tickets`.
-Request revisions with `/oc` and feedback before publication. The exact command
-`/oc approve <ID>` publishes the approved child issues and their dependencies.
-Each child gets `ready-for-agent`. A separate `/oc implement-spec` on the parent
+Request revisions with `/agent` and feedback before publication. The exact command
+`/agent approve <ID>` publishes the approved child issues and their dependencies.
+Each child gets `ready-for-agent`. A separate `/agent implement-spec` on the parent
 requires a valid approval and matching tickets. A label alone never starts coding.

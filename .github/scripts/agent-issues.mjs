@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { event, json, pages, repoPath } from './github-api.mjs';
 
 const associations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-const prefix = /^\/(?:opencode|oc)(?:\s+|$)/i;
+const prefix = /^\/agent(?:\s+|$)/i;
 const bot = (item) => item.user?.type === 'Bot' && item.user.login === 'github-actions[bot]';
 const trusted = (item) => item?.user?.type === 'User' && associations.has(item.author_association);
 const has = (issue, label) => issue.labels.some(({ name }) => name === label);
@@ -124,7 +124,7 @@ function details(ticket) {
   ].join('\n');
 }
 
-const proposalPrefix = '<!-- opencode-proposal ';
+const proposalPrefix = '<!-- agent-proposal ';
 export function proposalBody(issue, tickets, reason) {
   const plan = {
     source: digest([issue.number, issue.title, issue.body]),
@@ -147,9 +147,9 @@ export function proposalBody(issue, tickets, reason) {
       `Зависимости — ${ticket.blockedBy.join(', ') || 'нет'}`,
       '',
     ]),
-    'Проверьте размер задач, критерии и зависимости. Для уточнений напишите `/oc` и ваши замечания.',
+    'Проверьте размер задач, критерии и зависимости. Для уточнений напишите `/agent` и ваши замечания.',
     '',
-    `Чтобы согласовать объём и создать тикеты, отправьте отдельный комментарий \`/oc approve ${id}\`.`,
+    `Чтобы согласовать объём и создать тикеты, отправьте отдельный комментарий \`/agent approve ${id}\`.`,
     'Разработка потребует отдельной команды.',
   ].join('\n');
   check(body.length <= 65000, 'Proposal exceeds GitHub comment limit');
@@ -178,7 +178,7 @@ function approvalId(comment) {
 
 function ticketData(parent, plan, i) {
   const ticket = plan.tickets[i];
-  const marker = `<!-- opencode-ticket ${parent.number}/${plan.id}/${i + 1} -->`;
+  const marker = `<!-- agent-ticket ${parent.number}/${plan.id}/${i + 1} -->`;
   return {
     title: ticket.title,
     body: [marker, '', `Родительская задача — #${parent.number}`, '', details(ticket)].join('\n'),
@@ -188,12 +188,12 @@ function ticketData(parent, plan, i) {
 
 function receipt(plan, approval, children) {
   return [
-    `<!-- opencode-published ${plan.id} ${approval.id} -->`,
+    `<!-- agent-published ${plan.id} ${approval.id} -->`,
     `[Согласование](${approval.html_url}) · [Проект](${plan.proposal.html_url})`,
     '',
     `Тикеты — ${children.map(({ number }) => '#' + number).join(', ')}`,
     '',
-    'Для запуска реализации отправьте отдельный комментарий `/oc implement-spec`.',
+    'Для запуска реализации отправьте отдельный комментарий `/agent implement-spec`.',
   ].join('\n');
 }
 
@@ -271,7 +271,7 @@ export async function approvedTickets(route, eventComment, get, write) {
     'Stale command',
   );
   const published = comments.findLast(
-    (item) => bot(item) && item.body.startsWith(`<!-- opencode-published ${plan.id} `),
+    (item) => bot(item) && item.body.startsWith(`<!-- agent-published ${plan.id} `),
   );
   if (action === 'approve') {
     check(
@@ -288,7 +288,7 @@ export async function approvedTickets(route, eventComment, get, write) {
     'Approve and publish tickets before implementation',
   );
   const approval = comments.find((item) =>
-    published.body.startsWith(`<!-- opencode-published ${plan.id} ${item.id} -->`),
+    published.body.startsWith(`<!-- agent-published ${plan.id} ${item.id} -->`),
   );
   check(
     approval &&

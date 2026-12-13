@@ -1,15 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  cliLogMessage,
-  context,
-  decision,
-  failureMessage,
-  modelDiagnostics,
-  prompt,
-  publish,
-} from './opencode-triage.mjs';
-import { issueRoute } from './opencode-issues.mjs';
+import { context, decision, failureMessage, prompt, publish } from './agent-triage.mjs';
+import { issueRoute } from './agent-issues.mjs';
 
 const user = { id: 7, type: 'User', login: 'author' };
 const issue = {
@@ -25,7 +17,7 @@ const reply = {
   id: 10,
   author_association: 'OWNER',
   user,
-  body: '/oc\nСделать голубой кнопку «Создать тип встречи» на /admin. $(touch file)\n"\u0060',
+  body: '/agent\nСделать голубой кнопку «Создать тип встречи» на /admin. $(touch file)\n"\u0060',
 };
 const route = { issue, action: 'retriage' };
 const ticket = {
@@ -37,10 +29,7 @@ const ticket = {
 const ready = { label: 'ready-for-agent', reason: 'Все сведения есть.', tickets: [ticket] };
 
 function output(answer) {
-  const value = JSON.stringify(answer);
-  return [value.slice(0, 12), value.slice(12)]
-    .map((text) => JSON.stringify({ type: 'text', part: { text } }))
-    .join('\n');
+  return JSON.stringify(answer);
 }
 
 test('the prompt includes the latest reply once, earlier questions and pinned to-tickets instructions', () => {
@@ -65,7 +54,7 @@ test('a partial reply prompts for more information without rewriting unchanged l
   publish(context(route, reply, []), route, result, (...args) => writes.push(args));
   assert.equal(writes.length, 1);
   assert.equal(writes[0][0], 'issues/25/comments');
-  assert.match(writes[0][1].body, /Какой цвет\?.*`\/oc` или `\/opencode`/s);
+  assert.match(writes[0][1].body, /Какой цвет\?.*`\/agent`/s);
 });
 
 test('a complete reply changes only triage labels and publishes a proposal without creating tickets', () => {
@@ -81,7 +70,7 @@ test('a complete reply changes only triage labels and publishes a proposal witho
     'PUT',
   ]);
   assert.equal(writes[1][0], 'issues/25/comments');
-  assert.match(writes[1][1].body, /\/oc approve [0-9a-f]{16}/);
+  assert.match(writes[1][1].body, /\/agent approve [0-9a-f]{16}/);
 });
 
 test('stale state, changes to the specification and unrelated commands prevent publication', async () => {
@@ -128,42 +117,14 @@ test('invalid classifications and malformed ticket graphs cannot trigger even a 
   }
 });
 
-test('diagnostics count streaming events without exposing content, including a truncated tail', () => {
-  assert.deepEqual(
-    modelDiagnostics(
-      [
-        '{"type":"step_start"}',
-        '{"type":"text","part":{"text":"private task content"}}',
-        '{"type":"error","error":{"message":"private provider response"}}',
-        '{"type":',
-      ].join('\n'),
-    ),
-    { text: 1, error: 1, other: 1, invalid: 1 },
-  );
-  assert.deepEqual(modelDiagnostics(''), { text: 0, error: 0, other: 0, invalid: 0 });
-});
-
 test('failure feedback distinguishes model deadline, model error and workflow failure', () => {
   const run = 'https://github.com/example/repo/actions/runs/5/attempts/2';
-  assert.match(failureMessage('failure', 'timeout', run), /за 2 минуты/);
+  assert.match(failureMessage('failure', 'timeout', run), /за 5 минут/);
   assert.match(
     failureMessage('failure', 'agent_failed', run),
-    /OpenCode завершил обработку с ошибкой/,
+    /Агент завершил обработку с ошибкой/,
   );
   const preparation = failureMessage('skipped', '', run);
   assert.match(preparation, /ошибка подготовки или публикации/);
   assert.ok(preparation.includes(run));
-});
-
-test('live provider logs show known errors and status codes without exposing raw diagnostics', () => {
-  assert.equal(cliLogMessage('ERROR (#3): stream error {'), 'OpenCode reported a stream error.');
-  assert.equal(
-    cliLogMessage('  statusCode: 429, url: "private"'),
-    'Provider request failed with HTTP 429.',
-  );
-  assert.equal(
-    cliLogMessage('Your balance is empty. Add balance at https://example.com/private'),
-    'Provider reported exhausted balance or quota.',
-  );
-  assert.equal(cliLogMessage('Authorization: Bearer secret'), undefined);
 });

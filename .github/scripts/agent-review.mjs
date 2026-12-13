@@ -1,8 +1,9 @@
+import { projectDocs } from './agent-docs.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { api, event, json, output, pages, repoPath } from './github-api.mjs';
-import { currentReview, mayWrite } from './opencode-context.mjs';
+import { currentReview, mayWrite } from './agent-context.mjs';
 
 const source = event();
 const repo = repoPath();
@@ -118,7 +119,13 @@ async function collect(pr) {
     'Отмечай недоступный контекст, частичный diff и незавершённый CI. Проверяй факты по входным данным.',
     'Если PR касается инфраструктуры, укажи отсутствующие продуктовые сценарии только при затронутом поведении.',
     '',
+    projectDocs(),
+    readFileSync(
+      join(process.env.RUNNER_TEMP, 'review-config/skills/code-review/SKILL.md'),
+      'utf8',
+    ),
     readFileSync('REVIEW.md', 'utf8'),
+    'Верни только текст ревью. Не публикуй комментарии самостоятельно.',
     '--- Данные PR ---',
     JSON.stringify(context, null, 2),
     '--- Diff ---',
@@ -131,22 +138,13 @@ const pr = json(`${repo}/pulls/${incoming.number}`);
 if (!currentReview(pr, incoming, source.repository.id)) {
   output({ current: false });
 } else if (mode === 'collect') {
-  writeFileSync(join(process.env.RUNNER_TEMP, 'opencode-review-prompt.txt'), await collect(pr));
+  writeFileSync(join(process.env.RUNNER_TEMP, 'agent-review-prompt.txt'), await collect(pr));
   output({ current: true });
 } else if (mode === 'publish') {
-  const result = readFileSync(
-    join(process.env.RUNNER_TEMP, 'opencode-review-result.jsonl'),
-    'utf8',
-  );
-  const events = result.trim().split('\n').filter(Boolean).map(JSON.parse);
-  const text = events
-    .filter((entry) => entry.type === 'text')
-    .map((entry) => entry.part.text)
-    .join('\n')
-    .trim();
-  if (!text || events.some((entry) => entry.type === 'error')) {
+  const text = readFileSync(join(process.env.RUNNER_TEMP, 'review.md'), 'utf8').trim();
+  if (!text) {
     output({ reason: 'agent_failed' });
-    throw new Error('OpenCode returned no complete review');
+    throw new Error('Agent returned no complete review');
   }
   const run = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
   const markdown = `## Независимое ревью\n\nHead SHA — \`${pr.head.sha}\` · [Прогон](${run})\n\n${body(text, 45000)}`;

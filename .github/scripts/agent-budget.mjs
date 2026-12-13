@@ -18,7 +18,7 @@ export async function budget({ role, number, runId, runAttempt }, history) {
   }
 
   let used = 0;
-  const expectedName = `OpenCode ${role} PR-${number}`;
+  const expectedName = `Agent ${role} PR-${number}`;
   const current = await history.current(runId);
   if (current.display_title !== expectedName || current.run_attempt !== runAttempt) {
     throw new Error('Current run does not match the budget identity');
@@ -58,7 +58,7 @@ export async function budget({ role, number, runId, runAttempt }, history) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [role, pr] = process.argv.slice(2);
   const repo = repoPath();
-  const workflow = role === 'command' ? 'opencode.yml' : 'opencode-review.yml';
+  const workflow = role === 'command' ? 'agent.yml' : 'agent-review.yml';
   const result = await budget(
     {
       role,
