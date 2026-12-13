@@ -23,17 +23,13 @@ export function read(files, path) {
   return text;
 }
 
-export async function withSources(
-  files,
-  messages,
-  complete,
-  { rounds, remaining, requireRead = false },
-) {
+export async function withSources(files, messages, complete, { rounds, remaining, requireRead }) {
+  let checked = !requireRead;
   for (let round = 0; round <= rounds; round++) {
     const content = await complete(messages, true);
     const result = JSON.parse(content);
     if (!Object.hasOwn(result, 'read')) {
-      if (requireRead && round === 0) throw new Error('Source check required');
+      if (!checked) throw new Error('Source check required');
       return result;
     }
     if (
@@ -50,6 +46,7 @@ export async function withSources(
       if (remaining < 0) throw new Error('Read limit exceeded');
       return { path, text };
     });
+    if (!checked) checked = data.some(({ path, text }) => text.trim() && requireRead(path));
     messages.push({ role: 'assistant', content }, { role: 'user', content: JSON.stringify(data) });
   }
   throw new Error('Read limit exceeded');

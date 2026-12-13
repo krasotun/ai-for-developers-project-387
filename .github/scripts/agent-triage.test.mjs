@@ -180,6 +180,12 @@ test('triage refuses decisions without reading, invalid paths and excessive requ
   ]) {
     await assert.rejects(classify(data, 'rules', async () => output(answer)));
   }
+  await assert.rejects(
+    classify(data, 'rules', async (messages) =>
+      output(messages.length === 2 ? { read: ['README.md', 'AGENTS.md'] } : ready),
+    ),
+    /Source check required/,
+  );
   let calls = 0;
   await assert.rejects(
     classify(data, 'rules', async () => {
