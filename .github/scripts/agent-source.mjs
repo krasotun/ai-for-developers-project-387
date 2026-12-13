@@ -23,14 +23,29 @@ export function read(files, path) {
   return text;
 }
 
-export async function withSources(files, messages, complete, { rounds, remaining, requireRead }) {
+export function isSource(path) {
+  return /(?:\.(?:[cm]?[jt]sx?|html|s?css|cs|csproj|sql|tsp|sh|json|ya?ml|toml|pkl)|Dockerfile)$/i.test(
+    path,
+  );
+}
+
+export async function withSources(
+  files,
+  messages,
+  complete,
+  { rounds, remaining, requireRead, validate },
+) {
   let checked = !requireRead;
   for (let round = 0; round <= rounds; round++) {
     const content = await complete(messages, true);
     const result = JSON.parse(content);
     if (!Object.hasOwn(result, 'read')) {
       if (!checked) throw new Error('Source check required');
-      return result;
+      const problem = validate?.(result);
+      if (!problem) return result;
+      if (round === rounds) throw new Error(problem);
+      messages.push({ role: 'assistant', content }, { role: 'user', content: problem });
+      continue;
     }
     if (
       round === rounds ||
