@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { admit } from './agent-context.mjs';
 import { getIssueData } from './agent-issues.mjs';
-import { buildTree, git } from './agent-changes.mjs';
+import { buildTree } from './agent-changes.mjs';
+import { git } from './agent-source.mjs';
 import { event, output } from './github-api.mjs';
 
 const env = process.env;

@@ -1,6 +1,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { classify } from './agent-triage.mjs';
 import { implement } from './agent-changes.mjs';
 
 export async function complete(messages, json, request = fetch) {
@@ -45,12 +46,16 @@ async function main(mode) {
     writeFileSync(join(temp, 'changes.json'), JSON.stringify(result));
     return;
   }
-  if (!['review', 'triage'].includes(mode)) throw new Error('Invalid mode');
-  const triage = mode === 'triage';
-  const content = read(triage ? 'triage-prompt.txt' : 'agent-review-prompt.txt');
-  const result = await complete([{ role: 'user', content }], triage);
-  if (triage) JSON.parse(result);
-  writeFileSync(join(temp, triage ? 'triage-result.json' : 'review.md'), result);
+  if (mode === 'triage') {
+    const data = JSON.parse(read('triage-context.json'));
+    const result = await classify(data, read('triage-config/skills/to-tickets/SKILL.md'), complete);
+    writeFileSync(join(temp, 'triage-result.json'), JSON.stringify(result));
+    return;
+  }
+  if (mode !== 'review') throw new Error('Invalid mode');
+  const content = read('agent-review-prompt.txt');
+  const result = await complete([{ role: 'user', content }], false);
+  writeFileSync(join(temp, 'review.md'), result);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

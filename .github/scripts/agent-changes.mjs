@@ -1,28 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-
-export function git(...args) {
-  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
-}
-
-function inventory(sha) {
-  if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid base commit');
-  const files = new Map();
-  for (const entry of git('ls-tree', '-rz', sha).split('\0')) {
-    const match = /^(100644|100755) blob ([0-9a-f]{40})\t(.+)$/.exec(entry);
-    if (match) files.set(match[3], { mode: match[1], oid: match[2] });
-  }
-  return files;
-}
-
-function read(files, path) {
-  const file = files.get(path);
-  if (!file || Number(git('cat-file', '-s', file.oid)) > 300000)
-    throw new Error('Unavailable file');
-  const text = git('cat-file', 'blob', file.oid);
-  if (/[\0\uFFFD]/.test(text)) throw new Error('Expected UTF-8 text');
-  return text;
-}
+import { git, inventory, read, withSources } from './agent-source.mjs';
 
 export async function implement(task, complete) {
   const files = inventory(task.sha);
@@ -50,30 +28,9 @@ export async function implement(task, complete) {
       }),
     },
   ];
-  let remaining = 900000;
-  for (let round = 0; round <= 8; round++) {
-    const content = await complete(messages, true);
-    const result = JSON.parse(content);
-    if (!result.read) {
-      validate(result);
-      return result;
-    }
-    if (
-      round === 8 ||
-      !Array.isArray(result.read) ||
-      !result.read.length ||
-      result.read.length > 25
-    )
-      break;
-    const data = result.read.map((path) => {
-      const text = read(files, path);
-      remaining -= text.length;
-      if (remaining < 0) throw new Error('Read limit exceeded');
-      return { path, text };
-    });
-    messages.push({ role: 'assistant', content }, { role: 'user', content: JSON.stringify(data) });
-  }
-  throw new Error('Read limit exceeded');
+  const result = await withSources(files, messages, complete, { rounds: 8, remaining: 900000 });
+  validate(result);
+  return result;
 }
 
 function validate(result) {

@@ -262,3 +262,29 @@ test('implementation rechecks human approval, issue, receipt, ticket contents an
     await assert.rejects(f.run(f.add('/agent implement-spec')));
   }
 });
+
+test('only the issue author can reopen triage from ready-for-human', async () => {
+  const f = fixture('ready-for-human');
+  const reply = f.add('/agent Проверь /admin по исходникам');
+  assert.deepEqual(await f.run(reply), { triage: 'retriage' });
+  for (const command of [
+    f.add('Ответ'),
+    f.add('/agent', reviewer),
+    f.add('/agent', bot),
+    f.add('/agent implement-spec'),
+    f.approval,
+  ]) {
+    assert.equal(await f.run(command), null);
+  }
+  f.permissions.owner = 'read';
+  assert.equal(await f.run(reply), null);
+  f.permissions.owner = 'admin';
+  const request = f.payload(reply);
+  f.issue.labels = [{ name: 'needs-info' }];
+  assert.equal(await issueRoute(request, f.get), null);
+  f.issue.labels = [{ name: 'ready-for-human' }, { name: 'ready-for-agent' }];
+  assert.equal(await f.run(reply), null);
+  f.issue.labels = [{ name: 'ready-for-human' }];
+  f.issue.sub_issues_summary = { total: 1 };
+  assert.equal(await f.run(reply), null);
+});

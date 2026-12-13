@@ -13,7 +13,8 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 The triage workflow classifies new issues from trusted authors when they have
-no triage label or only `needs-triage`. On an open `needs-info` issue, an answer
+no triage label or only `needs-triage`. On an open issue labelled `needs-info` or
+`ready-for-human` without published sub-issues, an answer
 from the original author triggers another triage pass only when it starts
 with the standalone command `/agent`.
 Other labels are preserved. Only a human may set `wontfix`.
