@@ -110,11 +110,16 @@ function editProblem(sha, files, result) {
     return null;
   } catch (error) {
     if (!(error instanceof EditError)) throw error;
-    const text = files.has(error.path) ? read(files, error.path) : 'файла нет';
+    if (!files.has(error.path))
+      return [
+        `Правки не применились: ${error.message}`,
+        `Файла ${error.path} нет в коммите.`,
+        'Верни исправленные edits.',
+      ].join('\n');
     return [
       `Правки не применились: ${error.message}`,
       `Фактическое содержимое ${error.path}:`,
-      text,
+      read(files, error.path),
       'Верни исправленные edits. before копируй дословно из этого текста.',
     ].join('\n');
   }
