@@ -103,8 +103,8 @@ jobs:
           cd "$empty"
           env -i PATH="$PATH" HOME="$empty" GITHUB_OUTPUT="$GITHUB_OUTPUT" \
             OPENCODE_API_KEY="$OPENCODE_API_KEY" OPENCODE_DISABLE_SHARE=true \
-            OPENCODE_CONFIG_CONTENT='{"autoupdate":false,"permission":"deny"}' \
-            bash "$invoke" 8m opencode run --model opencode/big-pickle --format json \
+            OPENCODE_CONFIG_CONTENT='{"autoupdate":false,"permission":"deny","small_model":"opencode/big-pickle"}' \
+            bash "$invoke" 8m opencode run --title "Lighthouse audit" --model opencode/big-pickle --format json \
             < "$RUNNER_TEMP/audit-prompt.txt" > "$RUNNER_TEMP/audit-result.jsonl"
       - name: Verify and publish the decision
         env:
