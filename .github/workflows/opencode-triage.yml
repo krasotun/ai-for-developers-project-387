@@ -72,8 +72,8 @@ jobs:
           echo 'Starting OpenCode Big Pickle (120 second deadline).'
           env -i PATH="$PATH" HOME="$empty" GITHUB_OUTPUT="$GITHUB_OUTPUT" \
             OPENCODE_API_KEY="$OPENCODE_API_KEY" OPENCODE_DISABLE_SHARE=true \
-            OPENCODE_CONFIG_CONTENT='{"autoupdate":false,"permission":"deny"}' \
-            bash "$invoke" 2m opencode run --model opencode/big-pickle --format json --print-logs --log-level INFO \
+            OPENCODE_CONFIG_CONTENT='{"autoupdate":false,"permission":"deny","small_model":"opencode/big-pickle"}' \
+            bash "$invoke" 2m opencode run --title "Issue triage" --model opencode/big-pickle --format json --print-logs --log-level INFO \
             < "$RUNNER_TEMP/triage-prompt.txt" > "$RUNNER_TEMP/triage-result.jsonl" \
             2> >(tee "$RUNNER_TEMP/triage-stderr.txt" | node "$diagnostics" stream-logs >&2)
       - name: Record model diagnostics

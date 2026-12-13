@@ -167,6 +167,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           MODEL: opencode/big-pickle
+          OPENCODE_CONFIG_CONTENT: '{"small_model":"opencode/big-pickle"}'
           USE_GITHUB_TOKEN: 'false'
           OPENCODE_PERMISSION: >-
             {"bash":{"git push":"deny","git push *":"deny","gh *":"deny",
