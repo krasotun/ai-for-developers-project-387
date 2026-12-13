@@ -16,7 +16,7 @@
 - [x] Клонировать `386` во временный каталог.
 - [x] Перенести tracked-файлы без `.git` и без `.idea`.
 - [x] Проверить, что `.github/workflows/hexlet-check.yml` и `.github/workflows/README.md` не изменились.
-- [x] Убедиться, что перенесены: `Dockerfile`, `.dockerignore`, `compose.yaml`, `backend/`, `frontend/`, `api/`, тесты, линтеры, `mise.toml`, `mise.lock`, `hk.pkl`, `dotnet-tools.json`, `.github/`, `AGENTS.md`, `GLOSSARY.md`, `docs/agents/`, `docs/quality-gates*.md`, `opencode.json`.
+- [x] Убедиться, что перенесены: `Dockerfile`, `.dockerignore`, `compose.yaml`, `backend/`, `frontend/`, `api/`, тесты, линтеры, `mise.toml`, `mise.lock`, `hk.pkl`, `dotnet-tools.json`, `.github/`, `AGENTS.md`, `GLOSSARY.md`, `docs/agents/`, `docs/quality-gates*.md`.
 
 ```bash
 git clone https://github.com/krasotun/ai-for-developers-project-386.git /tmp/src386

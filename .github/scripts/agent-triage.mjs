@@ -1,9 +1,9 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { projectDocs } from './agent-docs.mjs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createInterface } from 'node:readline';
 import { event, output } from './github-api.mjs';
-import { getIssueData, issueRoute, proposalBody, writeIssueData } from './opencode-issues.mjs';
+import { getIssueData, issueRoute, proposalBody, writeIssueData } from './agent-issues.mjs';
 
 const labels = ['needs-info', 'needs-triage', 'ready-for-agent', 'ready-for-human'];
 const generate = ['triage', 'retriage', 'tickets'];
@@ -48,14 +48,7 @@ export function prompt(data, skill, docs) {
 }
 
 export function decision(result, issue) {
-  const events = result.trim().split('\n').map(JSON.parse);
-  if (events.some((entry) => entry.type === 'error')) throw new Error('OpenCode failed');
-  const text = events
-    .filter((entry) => entry.type === 'text')
-    .map((entry) => entry.part.text)
-    .join('')
-    .trim();
-  const { label, reason, tickets } = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+  const { label, reason, tickets } = JSON.parse(result);
   if (
     !labels.includes(label) ||
     typeof reason !== 'string' ||
@@ -70,7 +63,7 @@ export function decision(result, issue) {
   if (label === 'ready-for-agent') return { label, body: proposalBody(issue, tickets, reason) };
   const hint =
     label === 'needs-info'
-      ? '\n\nДля повторного триажа начните новый комментарий с `/oc` или `/opencode` и добавьте уточнения.'
+      ? '\n\nДля повторного триажа начните новый комментарий с `/agent` и добавьте уточнения.'
       : '';
   return { label, body: `**${label}** — ${reason}${hint}` };
 }
@@ -95,98 +88,27 @@ function unchanged(comment, current) {
   return current?.user.id === comment.user.id && current.body === comment.body;
 }
 
-function projectDocs() {
-  const paths = [
-    'AGENTS.md',
-    'docs/agents/triage-labels.md',
-    'docs/agents/domain.md',
-    'GLOSSARY.md',
-  ];
-  if (existsSync('docs/adr')) {
-    for (const file of readdirSync('docs/adr')) {
-      if (file.endsWith('.md')) paths.push(join('docs/adr', file));
-    }
-  }
-  return paths.map((path) => readFileSync(path, 'utf8')).join('\n');
-}
-
-export function cliLogMessage(line) {
-  if (/balance is empty|insufficient.quota/i.test(line))
-    return 'Provider reported exhausted balance or quota.';
-  if (/rate.limit|too many requests/i.test(line)) return 'Provider reported a rate limit.';
-  if (/\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b/.test(line))
-    return 'OpenCode reported a network error.';
-  const status = /\bstatusCode:\s*(4\d\d|5\d\d)\b/.exec(line);
-  if (status) return `Provider request failed with HTTP ${status[1]}.`;
-  if (/llm runtime selected/.test(line)) return 'OpenCode selected the model runtime.';
-  if (/\bservice=llm\b/.test(line)) return 'OpenCode entered the model request step.';
-  if (/\bstream error\b/.test(line)) return 'OpenCode reported a stream error.';
-  if (/\bretrying\b/i.test(line)) return 'OpenCode is retrying.';
-  if (/^INFO .*\bservice=default\b.*\bversion=/.test(line)) return 'OpenCode CLI initialized.';
-}
-
-export function modelDiagnostics(result) {
-  const counts = { text: 0, error: 0, other: 0, invalid: 0 };
-  for (const line of result.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      const { type } = JSON.parse(line);
-      counts[type === 'text' || type === 'error' ? type : 'other']++;
-    } catch {
-      counts.invalid++;
-    }
-  }
-  return counts;
-}
-
 export function failureMessage(outcome, reason, run) {
   const message =
     reason === 'timeout'
-      ? 'OpenCode не завершил обработку за 2 минуты.'
+      ? 'Агент не завершил обработку за 5 минут.'
       : outcome === 'failure' && reason !== 'infra'
-        ? 'OpenCode завершил обработку с ошибкой.'
+        ? 'Агент завершил обработку с ошибкой.'
         : 'Произошла ошибка подготовки или публикации результата.';
   return `Триаж прервался. ${message} [Журнал запуска](${run}).`;
 }
 
 async function main(mode) {
-  if (mode === 'stream-logs') {
-    let previous;
-    for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
-      const message = cliLogMessage(line);
-      if (message && message !== previous) {
-        console.log(message);
-        previous = message;
-      }
-    }
-    return;
-  }
   const { RUNNER_TEMP: temp, GITHUB_RUN_ATTEMPT, RERUN_ACTOR } = process.env;
   const file = join(temp, 'triage-context.json');
-  const result = join(temp, 'triage-result.jsonl');
+  const result = join(temp, 'triage-result.json');
   const { MODEL_OUTCOME, MODEL_REASON } = process.env;
-  if (mode === 'diagnose') {
-    const stderr = join(temp, 'triage-stderr.txt');
-    console.log({
-      outcome: MODEL_OUTCOME,
-      reason: MODEL_REASON || 'unknown',
-      ...modelDiagnostics(existsSync(result) ? readFileSync(result, 'utf8') : ''),
-      stderrBytes: existsSync(stderr) ? statSync(stderr).size : 0,
-    });
-    return;
-  }
   if (mode === 'report') {
     const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
     const run = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}`;
     const { number } = event().issue;
-    const outcome =
-      MODEL_OUTCOME === 'success' &&
-      existsSync(result) &&
-      modelDiagnostics(readFileSync(result, 'utf8')).error
-        ? 'failure'
-        : MODEL_OUTCOME;
     writeIssueData(`issues/${number}/comments`, {
-      body: failureMessage(outcome, MODEL_REASON, run),
+      body: failureMessage(MODEL_OUTCOME, MODEL_REASON, run),
     });
     return;
   }

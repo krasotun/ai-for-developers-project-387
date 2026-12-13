@@ -3,9 +3,9 @@ set -euo pipefail
 
 duration=$1
 shift
-if [[ -z ${OPENCODE_API_KEY:-} ]]; then
+if [[ -z ${DEEPSEEK_API_KEY:-} ]]; then
   echo 'reason=infra' >> "$GITHUB_OUTPUT"
-  echo 'OPENCODE_API_KEY is unavailable.' >&2
+  echo 'DEEPSEEK_API_KEY is unavailable.' >&2
   exit 1
 fi
 

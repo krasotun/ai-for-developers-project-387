@@ -1,9 +1,8 @@
 import { pathToFileURL } from 'node:url';
 import { event, output } from './github-api.mjs';
-import { approvedTickets, getIssueData, issueRoute, mayWrite } from './opencode-issues.mjs';
+import { approvedTickets, getIssueData, issueRoute, mayWrite } from './agent-issues.mjs';
 export { mayWrite };
 
-const appId = 219766164;
 const associations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 export function commandTarget(eventName, payload) {
@@ -11,7 +10,7 @@ export function commandTarget(eventName, payload) {
   if (!comment || comment.user.type !== 'User' || !associations.has(comment.author_association)) {
     return null;
   }
-  if (!/(?:^|\s)\/(?:opencode|oc)(?=\s|$)/i.test(comment.body)) return null;
+  if (!/^\/agent(?=\s|$)/i.test(comment.body)) return null;
   if (eventName === 'issue_comment') {
     return { number: payload.issue.number, isPr: Boolean(payload.issue.pull_request) };
   }
@@ -49,7 +48,7 @@ export async function admit(role, eventName, payload, get, rerunActor) {
     if (!target || !(await mayWrite(payload.comment.user.login, get))) return null;
     const pr = await get(`pulls/${target.number}`);
     return eligibleBranch(pr, payload.repository.id)
-      ? { number: pr.number, sha: pr.head.sha }
+      ? { number: pr.number, sha: pr.head.sha, branch: pr.head.ref }
       : null;
   }
   const incoming = payload.pull_request;
@@ -64,9 +63,7 @@ export async function admit(role, eventName, payload, get, rerunActor) {
   const pr = await get(`pulls/${incoming.number}`);
   if (!currentReview(pr, incoming, payload.repository.id)) return null;
   const author = pr.user;
-  const trusted =
-    (author.type === 'Bot' && author.id === appId) ||
-    (author.type === 'User' && (await mayWrite(author.login, get)));
+  const trusted = author.type === 'User' && (await mayWrite(author.login, get));
   return trusted ? { number: pr.number, sha: pr.head.sha } : null;
 }
 

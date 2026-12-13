@@ -1,5 +1,5 @@
-name: opencode-review
-run-name: OpenCode review PR-${{ github.event.pull_request.number }}
+name: agent-review
+run-name: Agent review PR-${{ github.event.pull_request.number }}
 
 on:
   pull_request:
@@ -8,7 +8,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: opencode-review-${{ github.event.pull_request.number }}
+  group: agent-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -35,8 +35,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RERUN_ACTOR: ${{ github.triggering_actor }}
         run: |
-          if [[ -f .github/scripts/opencode-context.mjs && -f REVIEW.md ]]; then
-            node .github/scripts/opencode-context.mjs review
+          if [[ -f .github/scripts/agent-context.mjs && -f REVIEW.md ]]; then
+            node .github/scripts/agent-context.mjs review
           else
             echo 'The base commit does not have the review workflow scripts yet.'
           fi
@@ -45,7 +45,7 @@ jobs:
         run: echo 'Нужен человек — infra. Проверка допуска не завершилась.' >> "$GITHUB_STEP_SUMMARY"
 
   review:
-    name: OpenCode review PR-${{ github.event.pull_request.number }}
+    name: Agent review PR-${{ github.event.pull_request.number }}
     needs: gate
     if: ${{ !cancelled() && needs.gate.outputs.allowed == 'true' }}
     runs-on: ubuntu-24.04
@@ -67,43 +67,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RERUN_ACTOR: ${{ github.triggering_actor }}
-        run: node .github/scripts/opencode-context.mjs review
+        run: node .github/scripts/agent-context.mjs review
       - name: Check review attempt budget
         id: budget
         if: steps.recheck.outputs.allowed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node .github/scripts/opencode-budget.mjs review "$PR_NUMBER"
-      - name: Install OpenCode
-        if: steps.budget.outputs.allowed == 'true'
-        uses: ./.github/actions/install-opencode
+        run: node .github/scripts/agent-budget.mjs review "$PR_NUMBER"
       - name: Collect review context
         id: prepare
         if: steps.budget.outputs.allowed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/scripts/opencode-review.mjs collect
-      - name: Review with an isolated OpenCode session
+        run: |
+          bash .github/scripts/install-agent-skills.sh "$RUNNER_TEMP/review-config" code-review
+          node .github/scripts/agent-review.mjs collect
+      - name: Review with DeepSeek
         id: invoke
         if: steps.prepare.outputs.current == 'true'
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-        run: |
-          invoke="$GITHUB_WORKSPACE/.github/scripts/opencode-invoke.sh"
-          empty=$(mktemp -d "$RUNNER_TEMP/opencode-review.XXXXXX")
-          cd "$empty"
-          env -i PATH="$PATH" HOME="$empty" GITHUB_OUTPUT="$GITHUB_OUTPUT" \
-            OPENCODE_API_KEY="$OPENCODE_API_KEY" OPENCODE_DISABLE_SHARE=true \
-            OPENCODE_CONFIG_CONTENT='{"autoupdate":false,"permission":"deny","small_model":"opencode/big-pickle"}' \
-            bash "$invoke" 15m opencode run --title "Pull request review" --model opencode/big-pickle --format json \
-            < "$RUNNER_TEMP/opencode-review-prompt.txt" > "$RUNNER_TEMP/opencode-review-result.jsonl"
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: bash .github/scripts/agent-invoke.sh 15m node .github/scripts/agent-model.mjs review
       - name: Verify head and publish review
         id: publish
         if: steps.invoke.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/scripts/opencode-review.mjs publish
+        run: node .github/scripts/agent-review.mjs publish
       - name: Report interruption
         if: ${{ !cancelled() && (failure() || steps.budget.outputs.allowed == 'false') }}
         env:
@@ -119,4 +110,4 @@ jobs:
           INVOKE: ${{ steps.invoke.outcome }}
           AGENT_REASON: ${{ steps.invoke.outputs.reason || steps.publish.outputs.reason }}
           PUBLISH: ${{ steps.publish.outcome }}
-        run: node .github/scripts/opencode-report.mjs
+        run: node .github/scripts/agent-report.mjs
