@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { git, inventory, read, withSources } from './agent-source.mjs';
 
 export async function implement(task, complete) {
@@ -125,11 +126,57 @@ function editProblem(sha, files, result) {
   }
 }
 
-// Use an isolated index. Never check out or execute the proposed tree in the PAT job.
-export function buildTree(sha, result) {
+function edits(sha, result) {
   validate(result);
+  return applyEdits(sha, inventory(sha), result.edits);
+}
+
+// Write the validated replacements to a clean checkout so directory tools can normalize them.
+export function applyChanges(sha, result) {
+  const changes = edits(sha, result);
+  for (const [path, text] of changes) {
+    if (text === null) rmSync(path, { force: true });
+    else {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
+  }
+  return changes;
+}
+
+// Serialized file list shared by the verifying and publishing runners.
+export function readFileList(entries) {
+  if (!Array.isArray(entries)) throw new Error('Invalid file list');
+  const changes = new Map();
+  for (const entry of entries) {
+    if (!Array.isArray(entry) || entry.length !== 2) throw new Error('Invalid file list');
+    const [path, text] = entry;
+    if (
+      pathProblem(path) ||
+      changes.has(path) ||
+      (text !== null && (typeof text !== 'string' || text.includes('\0')))
+    )
+      throw new Error('Invalid file list');
+    changes.set(path, text);
+  }
+  return changes;
+}
+
+// Read every tracked, deleted or untracked change relative to the base commit.
+export function worktreeChanges(sha) {
+  inventory(sha);
+  const paths = [
+    ...git('diff', '--name-only', '-z', '--no-renames', sha, '--').split('\0'),
+    ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0'),
+  ].filter(Boolean);
+  return readFileList(
+    paths.map((path) => [path, existsSync(path) ? readFileSync(path, 'utf8') : null]),
+  );
+}
+
+// Use an isolated index. Never check out or execute the proposed tree in the PAT job.
+export function writeTree(sha, changes) {
   const files = inventory(sha);
-  const changes = applyEdits(sha, files, result.edits);
   const env = { ...process.env, GIT_INDEX_FILE: join(process.env.RUNNER_TEMP, 'agent.index') };
   const index = (args, input) => execFileSync('git', args, { env, input, encoding: 'utf8' }).trim();
   index(['read-tree', sha]);

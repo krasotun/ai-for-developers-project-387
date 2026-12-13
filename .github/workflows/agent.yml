@@ -168,17 +168,28 @@ jobs:
           --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
     outputs:
       sha: ${{ steps.candidate.outputs.sha }}
+      files: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.trusted }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: '2026.11.14'
+      - run: mise run deps
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           artifact-ids: ${{ needs.agent.outputs.artifact }}
           merge-multiple: true
           path: ${{ runner.temp }}/artifact
+      - name: Apply proposed edits
+        env:
+          BASE_SHA: ${{ needs.gate.outputs.sha || needs.gate.outputs.trusted }}
+        run: node .github/scripts/agent-publish.mjs apply
+      - name: Normalize formatting
+        run: mise run fix
       - name: Materialize candidate
         id: candidate
         env:
@@ -191,14 +202,21 @@ jobs:
           BRANCH: ${{ needs.gate.outputs.branch }}
           RERUN_ACTOR: ${{ github.triggering_actor }}
         run: node .github/scripts/agent-publish.mjs verify
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          version: '2026.11.14'
       - run: mise run check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        with:
+          name: files-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/artifact/files.json
+          retention-days: 1
+          if-no-files-found: error
 
   publish:
     needs: [gate, agent, verify]
-    if: needs.verify.result == 'success' && needs.verify.outputs.sha != ''
+    if: >-
+      needs.verify.result == 'success' &&
+      needs.verify.outputs.sha != '' &&
+      needs.verify.outputs.files != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -211,7 +229,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          artifact-ids: ${{ needs.agent.outputs.artifact }}
+          artifact-ids: ${{ needs.agent.outputs.artifact }},${{ needs.verify.outputs.files }}
           merge-multiple: true
           path: ${{ runner.temp }}/artifact
       - name: Revalidate and publish verified commit
