@@ -103,16 +103,50 @@ test('only committed files are readable and model replacements use literal text'
   );
 });
 
+test('implementation requires reading sources before returning edits', async (t) => {
+  const { sha } = repository(t);
+  await assert.rejects(
+    implement({ sha }, async () => JSON.stringify(result)),
+    /Source check required/,
+  );
+});
+
+test('a mismatched fragment is retried with the actual file text', async (t) => {
+  const { git, sha } = repository(t);
+  let calls = 0;
+  const changes = await implement({ sha }, async (messages) => {
+    calls++;
+    if (calls === 1) return JSON.stringify({ read: ['page.md'] });
+    if (calls === 2)
+      return JSON.stringify({
+        ...result,
+        edits: [{ path: 'page.md', before: 'absent', after: 'x' }],
+      });
+    const problem = messages.at(-1).content;
+    assert.match(problem, /Invalid edit \(page\.md\): before is not found/);
+    assert.match(problem, /hello world/);
+    return JSON.stringify({ ...result, edits: [{ path: 'page.md', before: 'hello', after: 'hi' }] });
+  });
+  assert.equal(calls, 3);
+  const tree = buildTree(sha, changes);
+  assert.equal(git('show', tree + ':page.md'), 'hi world');
+});
+
 test('invalid paths, ambiguous edits and unintended closing references fail closed', (t) => {
   const { sha } = repository(t);
   for (const path of ['../x', '/tmp/file', '.github/workflows/ci.yml', '.git/config', 'page.md'])
-    assert.throws(() =>
-      buildTree(sha, { ...result, edits: [{ path, before: null, after: 'new' }] }),
+    assert.throws(
+      () => buildTree(sha, { ...result, edits: [{ path, before: null, after: 'new' }] }),
+      /Invalid edit/,
     );
-  for (const before of ['l', 'absent'])
-    assert.throws(() =>
-      buildTree(sha, { ...result, edits: [{ path: 'page.md', before, after: 'x' }] }),
-    );
+  assert.throws(
+    () => buildTree(sha, { ...result, edits: [{ path: 'page.md', before: 'l', after: 'x' }] }),
+    /Invalid edit \(page\.md\): before is ambiguous/,
+  );
+  assert.throws(
+    () => buildTree(sha, { ...result, edits: [{ path: 'page.md', before: 'absent', after: 'x' }] }),
+    /Invalid edit \(page\.md\): before is not found/,
+  );
   assert.throws(() => buildTree(sha, { ...result, summary: 'Closes #123' }));
 });
 

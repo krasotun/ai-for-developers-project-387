@@ -1,4 +1,4 @@
-import { git, inventory, read, withSources } from './agent-source.mjs';
+import { git, inventory, isSource, read, withSources } from './agent-source.mjs';
 import { projectDocs } from './agent-docs.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -66,10 +66,7 @@ export async function classify(data, skill, complete) {
   return withSources(files, messages, complete, {
     rounds: 3,
     remaining: 120000,
-    requireRead: (path) =>
-      /(?:\.(?:[cm]?[jt]sx?|html|s?css|cs|csproj|sql|tsp|sh|json|ya?ml|toml|pkl)|Dockerfile)$/i.test(
-        path,
-      ),
+    requireRead: isSource,
   });
 }
 
