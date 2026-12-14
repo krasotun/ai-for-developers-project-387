@@ -87,7 +87,13 @@ function decideFromEnv() {
     sha: process.env[`A${attempt}_SHA`] || '',
   }));
   const result = decide(attempts, { gate: process.env.GATE, budget: process.env.BUDGET });
-  output(result);
+  // GitHub does not propagate a job output literally named "status".
+  output({
+    decision: result.status,
+    state: result.state,
+    sha: result.sha,
+    ran: result.ran,
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
