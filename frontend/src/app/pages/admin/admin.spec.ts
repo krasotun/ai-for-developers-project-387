@@ -153,6 +153,28 @@ describe('Admin page', () => {
     }
   });
 
+  it('renders the create button with the translated caption and disables it while saving', async () => {
+    const { fixture, page, http } = await renderAdmin();
+    const button = page.querySelector<HTMLButtonElement>('form button.create-button');
+    expect(button).not.toBeNull();
+    expect(button?.type).toBe('submit');
+    expect(button?.textContent).toContain(RU.admin.create);
+    expect(button?.disabled).toBe(false);
+
+    fillMeetingTypeForm(page);
+    submitMeetingTypeForm(page);
+    const request = http.expectOne('/api/meeting-types');
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(button?.disabled).toBe(true);
+
+    request.flush(meetingType, { status: 201, statusText: 'Created' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(button?.disabled).toBe(false);
+  });
+
   it('does not send an incomplete meeting type', async () => {
     const { page, http } = await renderAdmin();
 

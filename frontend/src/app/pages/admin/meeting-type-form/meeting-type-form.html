@@ -35,7 +35,9 @@
     />
   </div>
 
-  <button pButton type="submit" [disabled]="saving()">{{ 'admin.create' | translate }}</button>
+  <button pButton type="submit" class="create-button" [disabled]="saving()">
+    {{ 'admin.create' | translate }}
+  </button>
 </form>
 
 @if (saved(); as created) {
