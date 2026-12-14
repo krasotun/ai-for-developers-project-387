@@ -199,6 +199,7 @@ test('verification commits the normalized checkout and publication refuses a dif
     files.find(([path]) => path === 'page.md'),
     ['page.md', '$& literal world\n'],
   );
+  assert.equal(git('status', '--porcelain'), '');
   run('verify');
   assert.equal(git('rev-parse', 'HEAD'), candidate);
   const rejected = spawnSync(process.execPath, [script, 'publish'], { env, encoding: 'utf8' });
@@ -211,6 +212,25 @@ test('verification commits the normalized checkout and publication refuses a dif
   const tampered = spawnSync(process.execPath, [script, 'publish'], { env, encoding: 'utf8' });
   assert.notEqual(tampered.status, 0);
   assert.match(tampered.stderr, /Invalid file list/);
+});
+
+test('a formatter change outside the model edits still fails before the commit', (t) => {
+  const script = resolve('.github/scripts/agent-publish.mjs');
+  const { root, git, sha } = repository(t);
+  mkdirSync(join(root, 'artifact'));
+  writeFileSync(join(root, 'artifact/changes.json'), JSON.stringify(result));
+  const env = {
+    ...process.env,
+    BASE_SHA: sha,
+    GITHUB_OUTPUT: join(root, 'output'),
+  };
+  execFileSync(process.execPath, [script, 'apply'], { env });
+  mkdirSync('.github', { recursive: true });
+  writeFileSync('.github/leak.yml', 'changed');
+  const failed = spawnSync(process.execPath, [script, 'verify'], { env, encoding: 'utf8' });
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /Invalid file list/);
+  assert.equal(git('log', '-1', '--format=%s'), 'fixture');
 });
 
 test('PR carries the specification, human approval, ticket closures and checked SHA', () => {
