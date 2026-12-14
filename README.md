@@ -301,11 +301,110 @@ PR не создаётся, а в задачу публикуется после
 Комментарии ревью содержат SHA и ссылку на запуск. Браузерный артефакт
 проверяет человек на текущем SHA. Решение о слиянии принимает человек.
 
+### Как запросить правки после ревью
+
+[Обработчик команд](.github/workflows/agent.yml) запускает исправление,
+если новый опубликованный комментарий начинается с `/agent`. Есть два способа.
+
+1. В **Conversation** оставьте отдельный комментарий к PR, например
+   `/agent Проверь в браузере, что «Записаться» по-прежнему открывает /booking.`
+2. В **Files changed** нажмите **+** у нужной строки и опубликуйте комментарий,
+   например `/agent Проверь переход с клавиатуры через Enter.` Вместе с текстом
+   агент получит путь к файлу, номер строки и фрагмент diff.
+
+Обычное замечание, редактирование старого комментария и общий текст
+**Submit review** сами по себе не запускают исправление. Для построчной
+команды в черновике ревью сначала опубликуйте ревью.
+
+В Actions найдите `Agent command PR-<номер>`. После успешной проверки
+в **Commits** того же PR появится коммит `fix(pr): address feedback on #…`.
+Сверьте ветку, SHA и diff. Новый коммит запускает CI и независимое ревью.
+На оба способа вместе отведено три команды на PR. При четвёртой проверьте
+комментарий «Нужен человек», причину `limit_exhausted`, SHA и ссылку на лог.
+В задании первой попытки шаг `Generate changes` должен быть пропущен.
+
+### Проверка цикла на задаче №47
+
+В [задаче №47](https://github.com/krasotun/ai-for-developers-project-387/issues/47) владелец календаря хочет перейти в админку
+из карточки «Возможности». Ссылка в шапке уже была. Поэтому тест должен
+падать, если в самой карточке нет ссылки «Открыть админку» или её адрес
+подменён на `/booking`. Основная кнопка гостя «Записаться» должна сохранить
+переход на `/booking`.
+
+1. Первую разбивку без отдельного запуска навыка оставили без согласования.
+   После [подключения навыка](https://github.com/krasotun/ai-for-developers-project-387/pull/48) отправили
+   [`/agent to-spec`](https://github.com/krasotun/ai-for-developers-project-387/issues/47#issuecomment-7707294610).
+   В [логе DeepSeek](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49343945384) виден `Skill: to-spec`.
+2. Проверили [спецификацию](https://github.com/krasotun/ai-for-developers-project-387/issues/47#issuecomment-7707315328)
+   и [согласовали её ID](https://github.com/krasotun/ai-for-developers-project-387/issues/47#issuecomment-7707324439).
+   [Запуск to-tickets](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49344156518) предложил
+   [одну задачу](https://github.com/krasotun/ai-for-developers-project-387/issues/47#issuecomment-7707346082).
+3. После [согласования разбивки](https://github.com/krasotun/ai-for-developers-project-387/issues/47#issuecomment-7707357292)
+   обработчик [связал](https://github.com/krasotun/ai-for-developers-project-387/issues/47#issuecomment-7707382477)
+   [тикет №49](https://github.com/krasotun/ai-for-developers-project-387/issues/49) с родительской задачей.
+   Только затем отправили [`/agent implement-spec`](https://github.com/krasotun/ai-for-developers-project-387/issues/47#issuecomment-7707397742).
+
+В [первом прогоне реализации](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49344689322)
+агент открыл [PR №50](https://github.com/krasotun/ai-for-developers-project-387/pull/50) с первой попытки.
+[Контрольный эксперимент](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707589791)
+провели отдельно после генерации. На одном и том же тесте Home старый
+шаблон и ссылка с ошибочным адресом дали `1 failed, 1 passed`. В обоих
+случаях тест не нашёл ссылку на админку внутри карточки. На шаблоне
+из [488d78e](https://github.com/krasotun/ai-for-developers-project-387/commit/488d78e5b8e285b6d76faa374916dbc81945497f)
+прошли оба теста.
+
+[Первое независимое ревью](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707506471)
+не нашло дефектов. Дополнительные проверки запросили в том же PR.
+
+- [Команда в обсуждении](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707516237)
+  запустила DeepSeek, но [обработка прервалась](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707549738)
+  с `agent_failed`. Коммита не было. Эта попытка вошла в лимит.
+- [Комментарий к строке](https://github.com/krasotun/ai-for-developers-project-387/pull/50#discussion_r4917072691)
+  указал на то, что `querySelector` возвращал первую подходящую ссылку
+  и компонентный тест пропускал дубль.
+  В [e0f15b4](https://github.com/krasotun/ai-for-developers-project-387/commit/e0f15b4554e9dde4d7d1d2003c6e0cdc179bb8b9)
+  агент проверил количество ссылок. [Повтор эксперимента](https://github.com/krasotun/ai-for-developers-project-387/pull/50#discussion_r4917125510)
+  с двумя ссылками дал `Expected 1, Received 2`, с одной прошли оба теста.
+- [Третья команда в обсуждении](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707576597)
+  уточнила файлы и ожидаемый результат. [Второе исправление](https://github.com/krasotun/ai-for-developers-project-387/commit/b0ac60b9dac7cdfd2bc7912cfa3aa788535927bd)
+  добавило переход по Enter и проверку гостевого маршрута после клика.
+  Оба коммита агент отправил в `agent/issue-47-49344689322`.
+
+[Четвёртая команда](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707707710)
+получила [отказ `limit_exhausted`](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707746372)
+при 3 из 3. В [логе](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49346911207/attempts/1)
+шаг `Generate changes` пропущен. SHA остался `b0ac60b9dac7cdfd2bc7912cfa3aa788535927bd`.
+
+[Повторное ревью](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707723277)
+подтвердило исправления. На том же SHA прошли [CI](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49346838985)
+и четыре [браузерных сценария](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49346838985/artifacts/16788662712).
+После клика проверяются URL, заголовок админки и область «Предстоящие записи».
+Проверены также Enter, переход гостя на страницу «Запись» и бронирование
+с сохранением непересекающихся слотов.
+
+**Вывод.** Агент справился с небольшим изменением с первой попытки, но
+первое ревью пропустило слабое место теста. Дублирование ссылки показало,
+что зелёный тест не гарантировал уникальность. Для повторного запроса
+пригодились точный путь и ожидаемый результат. По логу первой неудачи
+нельзя установить, почему обработка ответа прервалась.
+
+[Решение о слиянии](https://github.com/krasotun/ai-for-developers-project-387/pull/50#issuecomment-7707796126)
+зафиксировали до [слияния №50](https://github.com/krasotun/ai-for-developers-project-387/commit/0aeae0d6dd38a3a9f21832100ab6d156a0c2cc69).
+Основной риск — дублирование ссылки или изменение пути гостя. Для отката
+выполните `git revert 0aeae0d` и повторите CI. Откат охватывает шаблон,
+стили, переводы и тесты. API и данные не менялись.
+
+[Первый запуск release-please после слияния](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49347706920)
+завершился со статусом `success`, но в журнале есть
+`untagged, merged release PRs outstanding`.
+Из-за незавершённого [выпуска №23](https://github.com/krasotun/ai-for-developers-project-387/pull/23) этот запуск
+не создал новый release-PR. Проверять нужно и журнал, и список открытых PR.
+
 ### Диагностика
 
 Таймаут вызова модели составляет 5 минут для триажа, 15 для ревью и 30 для
-изменений. На один PR разрешены 3 попытки исправления и 5 ревью, включая
-перезапуски. После смены имён workflow счётчик начинается заново.
+изменений. На один PR разрешены 3 команды исправления и 5 ревью, включая
+перезапуски.
 В Actions откройте Summary и логи задания. Проверьте наличие секрета при
 `infra`, длительность при `timeout`, HTTP-статус и формат ответа при
 `agent_failed`. При `limit_exhausted` продолжайте вручную.
@@ -338,8 +437,9 @@ HTTP-тесты создают отдельные базы. Если PostgreSQL 
 
 ### Браузерный тест
 
-Playwright запускает Angular и настоящий API, проверяет сценарий бронирования,
-а axe-core проверяет доступность расписания. Тест запускается отдельно в CI.
+Playwright запускает Angular и настоящий API, проверяет переходы
+с главной и бронирование. axe-core проверяет доступность расписания.
+Браузерные тесты запускаются отдельно в CI.
 Для локального прогона создайте пустую базу в PostgreSQL из Docker Compose:
 
 ```bash
