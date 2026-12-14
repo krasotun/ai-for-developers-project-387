@@ -34,7 +34,7 @@ export async function budget({ role, number, runId, runAttempt }, history) {
     for (let attempt = previousAttempts; attempt >= 1; attempt--) {
       const jobs = await history.jobs(run.id, attempt);
       const admitted = jobs.find(
-        (job) => job.name === expectedName && job.conclusion !== 'skipped',
+        (job) => job.name.split(' / ').at(-1) === expectedName && job.conclusion !== 'skipped',
       );
       if (!admitted) continue;
       if (admitted.status !== 'completed') {

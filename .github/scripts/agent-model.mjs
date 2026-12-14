@@ -48,7 +48,9 @@ async function main(mode) {
   }
   if (mode === 'triage') {
     const data = JSON.parse(read('triage-context.json'));
-    const result = await classify(data, read('triage-config/skills/to-tickets/SKILL.md'), complete);
+    const skill = data.action === 'spec' ? 'to-spec' : 'to-tickets';
+    console.log('Skill: %s', skill);
+    const result = await classify(data, read(`triage-config/skills/${skill}/SKILL.md`), complete);
     writeFileSync(join(temp, 'triage-result.json'), JSON.stringify(result));
     return;
   }

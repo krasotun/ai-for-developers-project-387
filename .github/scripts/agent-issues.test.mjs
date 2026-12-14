@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { admit } from './agent-context.mjs';
-import { approvedTickets, issueRoute, proposalBody } from './agent-issues.mjs';
+import { approvedTickets, issueRoute, proposalBody, specBody } from './agent-issues.mjs';
 
 const owner = { type: 'User', login: 'owner', id: 1 };
 const reviewer = { type: 'User', login: 'reviewer', id: 2 };
@@ -287,4 +287,33 @@ test('only the issue author can reopen triage from ready-for-human', async () =>
   f.issue.labels = [{ name: 'ready-for-human' }];
   f.issue.sub_issues_summary = { total: 1 };
   assert.equal(await f.run(reply), null);
+});
+
+test('to-spec invalidates earlier proposals and requires the matching specification before tickets', async () => {
+  const f = fixture();
+  const request = f.add('/agent to-spec');
+  assert.deepEqual(await f.run(request), { triage: 'spec' });
+  const fields = {
+    problem: 'Нет ссылки',
+    solution: 'Ссылка',
+    stories: 'Переход',
+    implementation: 'Router',
+    tests: 'Адрес',
+    failure: 'Нет перехода',
+    preserve: 'Запись',
+    exclusions: 'API',
+  };
+  assert.throws(() => specBody(f.issue, { ...fields, failure: '' }));
+  const draft = f.add(specBody(f.issue, fields), bot);
+  await assert.rejects(f.publish(), /proposal has changed/);
+  assert.equal(await f.run(f.add('/agent to-tickets')), null);
+  const approval = f.add(draft.body.match(/\/agent to-tickets [a-f0-9]+/)[0]);
+  const route = await issueRoute(f.payload(approval), f.get);
+  assert.equal(route.spec.id, draft.id);
+  const proposal = f.add(proposalBody(f.issue, tickets, 'Готово', route.spec), bot);
+  const confirm = f.add(proposal.body.match(/\/agent approve [a-f0-9]+/)[0]);
+  await approvedTickets(await issueRoute(f.payload(confirm), f.get), confirm, f.get, f.write);
+  assert.equal(f.created.length, 2);
+  f.issue.body += '!';
+  await assert.rejects(f.run(approval), /Specification or issue changed/);
 });

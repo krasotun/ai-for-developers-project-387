@@ -15,7 +15,7 @@ mkdir -p "$destination/skills"
 cp "$source_dir/LICENSE" "$destination/skills/"
 skills=(implement-spec tdd code-review)
 if [[ ${2:-} == to-tickets ]]; then
-  skills=(to-tickets)
+  skills=(to-spec to-tickets)
 elif [[ ${2:-} == code-review ]]; then
   skills=(code-review)
 fi

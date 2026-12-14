@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { admit } from './agent-context.mjs';
-import { getIssueData } from './agent-issues.mjs';
+import { getIssueData, latestSpec } from './agent-issues.mjs';
 import { MAX_ATTEMPTS, buildState } from './agent-attempt.mjs';
 import {
   applyChanges,
@@ -100,6 +100,10 @@ async function collect() {
     approval: current.approval,
     title: issue.title,
     description: issue.body,
+    specification: current.sha
+      ? undefined
+      : latestSpec(issue, getIssueData('issues/' + current.number + '/comments?per_page=100'))
+          ?.text,
     tickets,
     comment: { body, path, line, diff_hunk },
     skills,

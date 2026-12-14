@@ -319,3 +319,16 @@ test('PR commands require the exact mention, a trusted writer and a local branch
   );
   assert.equal(await admit('command', 'issue_comment', discussion, get, 'guest'), null);
 });
+
+test('the fourth command stops even when GitHub prefixes reusable workflow jobs', async () => {
+  const prior = history('command', [['success'], ['success'], ['success']]);
+  prior.jobs = async () => [
+    {
+      name: 'Реализация · попытка 1 / Agent command PR-42',
+      status: 'completed',
+      conclusion: 'success',
+    },
+  ];
+  const request = { role: 'command', number: 42, runId: 4, runAttempt: 1 };
+  assert.deepEqual(await checkBudget(request, prior), { allowed: false, used: 3, limit: 3 });
+});
