@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { complete } from './agent-model.mjs';
-import { buildTree, implement } from './agent-changes.mjs';
+import {
+  applyChanges,
+  implement,
+  readFileList,
+  worktreeChanges,
+  writeTree,
+} from './agent-changes.mjs';
 import { prBody } from './agent-publish.mjs';
 
 const result = {
@@ -91,7 +97,8 @@ test('only committed files are readable and model replacements use literal text'
     assert.equal(JSON.parse(messages.at(-1).content)[0].text, 'hello world');
     return JSON.stringify(result);
   });
-  const tree = buildTree(sha, changes);
+  applyChanges(sha, changes);
+  const tree = writeTree(sha, worktreeChanges(sha));
   assert.equal(git('show', tree + ':page.md'), '$& literal world');
   assert.equal(git('show', tree + ':new/file.md'), 'new file');
   assert.equal(git('ls-tree', tree, 'old.md'), '');
@@ -125,10 +132,14 @@ test('a mismatched fragment is retried with the actual file text', async (t) => 
     const problem = messages.at(-1).content;
     assert.match(problem, /Invalid edit \(page\.md\): before is not found/);
     assert.match(problem, /hello world/);
-    return JSON.stringify({ ...result, edits: [{ path: 'page.md', before: 'hello', after: 'hi' }] });
+    return JSON.stringify({
+      ...result,
+      edits: [{ path: 'page.md', before: 'hello', after: 'hi' }],
+    });
   });
   assert.equal(calls, 3);
-  const tree = buildTree(sha, changes);
+  applyChanges(sha, changes);
+  const tree = writeTree(sha, worktreeChanges(sha));
   assert.equal(git('show', tree + ':page.md'), 'hi world');
 });
 
@@ -136,21 +147,30 @@ test('invalid paths, ambiguous edits and unintended closing references fail clos
   const { sha } = repository(t);
   for (const path of ['../x', '/tmp/file', '.github/workflows/ci.yml', '.git/config', 'page.md'])
     assert.throws(
-      () => buildTree(sha, { ...result, edits: [{ path, before: null, after: 'new' }] }),
+      () => applyChanges(sha, { ...result, edits: [{ path, before: null, after: 'new' }] }),
       /Invalid edit/,
     );
   assert.throws(
-    () => buildTree(sha, { ...result, edits: [{ path: 'page.md', before: 'l', after: 'x' }] }),
+    () => applyChanges(sha, { ...result, edits: [{ path: 'page.md', before: 'l', after: 'x' }] }),
     /Invalid edit \(page\.md\): before is ambiguous/,
   );
   assert.throws(
-    () => buildTree(sha, { ...result, edits: [{ path: 'page.md', before: 'absent', after: 'x' }] }),
+    () =>
+      applyChanges(sha, { ...result, edits: [{ path: 'page.md', before: 'absent', after: 'x' }] }),
     /Invalid edit \(page\.md\): before is not found/,
   );
-  assert.throws(() => buildTree(sha, { ...result, summary: 'Closes #123' }));
+  assert.throws(() => applyChanges(sha, { ...result, summary: 'Closes #123' }));
+  assert.throws(
+    () =>
+      readFileList([
+        ['.github/workflows/ci.yml', 'replaced'],
+        ['page.md', null, 'extra'],
+      ]),
+    /Invalid file list/,
+  );
 });
 
-test('verification creates a deterministic candidate and publication refuses a different SHA before network access', (t) => {
+test('verification commits the normalized checkout and publication refuses a different SHA before network access', (t) => {
   const script = resolve('.github/scripts/agent-publish.mjs');
   const { root, git, sha } = repository(t);
   mkdirSync(join(root, 'artifact'));
@@ -165,15 +185,52 @@ test('verification creates a deterministic candidate and publication refuses a d
     GITHUB_OUTPUT: join(root, 'output'),
     VERIFIED_SHA: '0'.repeat(40),
   };
-  execFileSync(process.execPath, [script, 'verify'], { env });
+  const run = (mode) => execFileSync(process.execPath, [script, mode], { env });
+  run('apply');
+  // The pipeline normalizes formatting between the model response and the commit.
+  writeFileSync('page.md', '$& literal world\n');
+  run('verify');
   const candidate = git('rev-parse', 'HEAD');
   assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8').trim(), 'sha=' + candidate);
+  assert.equal(git('show', candidate + ':page.md'), '$& literal world');
   assert.match(git('log', '-1', '--format=%B'), /Closes #26\n\nCloses #27/);
-  execFileSync(process.execPath, [script, 'verify'], { env });
+  const files = JSON.parse(readFileSync(join(root, 'artifact/files.json'), 'utf8'));
+  assert.deepEqual(
+    files.find(([path]) => path === 'page.md'),
+    ['page.md', '$& literal world\n'],
+  );
+  assert.equal(git('status', '--porcelain'), '');
+  run('verify');
   assert.equal(git('rev-parse', 'HEAD'), candidate);
   const rejected = spawnSync(process.execPath, [script, 'publish'], { env, encoding: 'utf8' });
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /Unverified change/);
+  writeFileSync(
+    join(root, 'artifact/files.json'),
+    JSON.stringify([['.github/workflows/ci.yml', 'x']]),
+  );
+  const tampered = spawnSync(process.execPath, [script, 'publish'], { env, encoding: 'utf8' });
+  assert.notEqual(tampered.status, 0);
+  assert.match(tampered.stderr, /Invalid file list/);
+});
+
+test('a formatter change outside the model edits still fails before the commit', (t) => {
+  const script = resolve('.github/scripts/agent-publish.mjs');
+  const { root, git, sha } = repository(t);
+  mkdirSync(join(root, 'artifact'));
+  writeFileSync(join(root, 'artifact/changes.json'), JSON.stringify(result));
+  const env = {
+    ...process.env,
+    BASE_SHA: sha,
+    GITHUB_OUTPUT: join(root, 'output'),
+  };
+  execFileSync(process.execPath, [script, 'apply'], { env });
+  mkdirSync('.github', { recursive: true });
+  writeFileSync('.github/leak.yml', 'changed');
+  const failed = spawnSync(process.execPath, [script, 'verify'], { env, encoding: 'utf8' });
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /Invalid file list/);
+  assert.equal(git('log', '-1', '--format=%s'), 'fixture');
 });
 
 test('PR carries the specification, human approval, ticket closures and checked SHA', () => {
@@ -250,9 +307,11 @@ test('PR publication updates only the admitted branch and rejects a concurrent p
     GITHUB_RUN_ATTEMPT: '1',
     GITHUB_OUTPUT: join(root, 'output'),
   };
-  execFileSync(process.execPath, [script, 'verify'], { env });
+  const run = (mode) => execFileSync(process.execPath, [script, mode], { env });
+  run('apply');
+  run('verify');
   env.VERIFIED_SHA = git('rev-parse', 'HEAD');
-  execFileSync(process.execPath, [script, 'publish'], { env });
+  run('publish');
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'feature'), env.VERIFIED_SHA);
   git('push', '-q', 'origin', env.VERIFIED_SHA + ':refs/heads/another');
   const newer = git(

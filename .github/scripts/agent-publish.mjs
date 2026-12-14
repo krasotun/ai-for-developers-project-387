@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { admit } from './agent-context.mjs';
 import { getIssueData } from './agent-issues.mjs';
-import { buildTree } from './agent-changes.mjs';
+import { applyChanges, readFileList, worktreeChanges, writeTree } from './agent-changes.mjs';
 import { git } from './agent-source.mjs';
 import { event, output } from './github-api.mjs';
 
@@ -170,13 +170,22 @@ async function publish(result, sha, title) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
   if (mode === 'collect') await collect();
-  else {
+  else if (mode === 'apply') {
+    // Only the model response may differ from the base commit: the snapshot below captures all of it.
+    if (git('status', '--porcelain', '--untracked-files=no').trim())
+      throw new Error('Base checkout changed');
+    applyChanges(env.BASE_SHA, JSON.parse(read(temp('artifact/changes.json'))));
+  } else if (mode === 'verify') {
+    // Formatting tools rewrote the checkout: commit and verify exactly that normalized tree.
+    const changes = worktreeChanges(env.BASE_SHA);
+    writeFileSync(temp('artifact/files.json'), JSON.stringify([...changes]));
+    const { sha } = commit(writeTree(env.BASE_SHA, changes));
+    git('checkout', '--force', '--detach', sha);
+    output({ sha });
+  } else if (mode === 'publish') {
     const result = JSON.parse(read(temp('artifact/changes.json')));
-    const { sha, title } = commit(buildTree(env.BASE_SHA, result));
-    if (mode === 'verify') {
-      git('checkout', '--detach', sha);
-      output({ sha });
-    } else if (mode === 'publish') await publish(result, sha, title);
-    else throw new Error('Unexpected mode');
-  }
+    const changes = readFileList(JSON.parse(read(temp('artifact/files.json'))));
+    const { sha, title } = commit(writeTree(env.BASE_SHA, changes));
+    await publish(result, sha, title);
+  } else throw new Error('Unexpected mode');
 }
