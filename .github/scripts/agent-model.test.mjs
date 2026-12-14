@@ -143,13 +143,26 @@ test('a mismatched fragment is retried with the actual file text', async (t) => 
   assert.equal(git('show', tree + ':page.md'), 'hi world');
 });
 
-test('invalid paths, ambiguous edits and unintended closing references fail closed', (t) => {
+test('invalid and protected paths, ambiguous edits and unintended closing references fail closed', (t) => {
   const { sha } = repository(t);
-  for (const path of ['../x', '/tmp/file', '.github/workflows/ci.yml', '.git/config', 'page.md'])
+  for (const path of [
+    '../x',
+    '/tmp/file',
+    '.github/workflows/ci.yml',
+    '.git/config',
+    'mise.toml',
+    'mise.lock',
+    'page.md',
+  ])
     assert.throws(
       () => applyChanges(sha, { ...result, edits: [{ path, before: null, after: 'new' }] }),
       /Invalid edit/,
     );
+  assert.throws(
+    () =>
+      applyChanges(sha, { ...result, edits: [{ path: 'mise.toml', before: null, after: 'x' }] }),
+    /path is protected/,
+  );
   assert.throws(
     () => applyChanges(sha, { ...result, edits: [{ path: 'page.md', before: 'l', after: 'x' }] }),
     /Invalid edit \(page\.md\): before is ambiguous/,
@@ -185,33 +198,87 @@ test('verification commits the normalized checkout and publication refuses a dif
     GITHUB_OUTPUT: join(root, 'output'),
     VERIFIED_SHA: '0'.repeat(40),
   };
-  const run = (mode) => execFileSync(process.execPath, [script, mode], { env });
+  const run = (mode, extra = {}) =>
+    execFileSync(process.execPath, [script, mode], { env: { ...env, ...extra } });
   run('apply');
   // The pipeline normalizes formatting between the model response and the commit.
   writeFileSync('page.md', '$& literal world\n');
-  run('verify');
+  run('snapshot');
   const candidate = git('rev-parse', 'HEAD');
-  assert.equal(readFileSync(env.GITHUB_OUTPUT, 'utf8').trim(), 'sha=' + candidate);
+  assert.match(readFileSync(env.GITHUB_OUTPUT, 'utf8'), new RegExp('sha=' + candidate + '\\n'));
   assert.equal(git('show', candidate + ':page.md'), '$& literal world');
   assert.match(git('log', '-1', '--format=%B'), /Closes #26\n\nCloses #27/);
-  const files = JSON.parse(readFileSync(join(root, 'artifact/files.json'), 'utf8'));
+  assert.equal(git('status', '--porcelain'), '');
+  run('state', { FIX_OUTCOME: 'success', CHECK_OUTCOME: 'success' });
+  const state = JSON.parse(readFileSync(join(root, 'state.json'), 'utf8'));
+  writeFileSync(join(root, 'artifact/state.json'), JSON.stringify(state));
+  assert.equal(state.outcome, 'success');
+  assert.equal(state.attempt, 1);
+  assert.deepEqual(state.formatted, ['page.md']);
+  assert.equal(state.result.summary, result.summary);
   assert.deepEqual(
-    files.find(([path]) => path === 'page.md'),
+    state.files.find(([path]) => path === 'page.md'),
     ['page.md', '$& literal world\n'],
   );
   assert.equal(git('status', '--porcelain'), '');
-  run('verify');
+  run('snapshot');
   assert.equal(git('rev-parse', 'HEAD'), candidate);
   const rejected = spawnSync(process.execPath, [script, 'publish'], { env, encoding: 'utf8' });
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /Unverified change/);
   writeFileSync(
-    join(root, 'artifact/files.json'),
-    JSON.stringify([['.github/workflows/ci.yml', 'x']]),
+    join(root, 'artifact/state.json'),
+    JSON.stringify({ ...state, files: [['.github/workflows/ci.yml', 'x']] }),
   );
+  env.VERIFIED_SHA = state.sha;
   const tampered = spawnSync(process.execPath, [script, 'publish'], { env, encoding: 'utf8' });
   assert.notEqual(tampered.status, 0);
   assert.match(tampered.stderr, /Invalid file list/);
+});
+
+test('a repair attempt resumes the previous snapshot and commits on the original base', (t) => {
+  const script = resolve('.github/scripts/agent-publish.mjs');
+  const { root, git, sha } = repository(t);
+  mkdirSync(join(root, 'artifact'));
+  writeFileSync(join(root, 'artifact/changes.json'), JSON.stringify(result));
+  const env = {
+    ...process.env,
+    BASE_SHA: sha,
+    COMMAND_DATE: '2026-12-13T12:00:00Z',
+    TARGET: '25',
+    TICKETS: '#26, #27',
+    HEAD_SHA: '',
+    GITHUB_OUTPUT: join(root, 'output'),
+  };
+  const run = (mode, extra = {}) =>
+    execFileSync(process.execPath, [script, mode], { env: { ...env, ...extra } });
+  run('apply');
+  writeFileSync('page.md', '$& literal world\n');
+  run('snapshot');
+  const first = git('rev-parse', 'HEAD');
+  run('state', { FIX_OUTCOME: 'success', CHECK_OUTCOME: 'failure', CHECK_LOG: '' });
+  const failure = JSON.parse(readFileSync(join(root, 'state.json'), 'utf8'));
+  assert.equal(failure.outcome, 'check_failed');
+  writeFileSync(join(root, 'artifact/state.json'), JSON.stringify(failure));
+  writeFileSync(
+    join(root, 'artifact/changes.json'),
+    JSON.stringify({
+      summary: 'Fixed the test',
+      risk: 'Low',
+      rollback: 'Revert',
+      edits: [{ path: 'page.md', before: '$& literal world\n', after: 'fixed\n' }],
+    }),
+  );
+  run('resume', { CANDIDATE_SHA: first, ATTEMPT: '2' });
+  run('snapshot', { ATTEMPT: '2' });
+  const second = git('rev-parse', 'HEAD');
+  assert.equal(git('rev-parse', second + '^'), sha);
+  assert.equal(git('show', second + ':page.md'), 'fixed');
+  run('state', { ATTEMPT: '2', FIX_OUTCOME: 'success', CHECK_OUTCOME: 'success' });
+  const state = JSON.parse(readFileSync(join(root, 'state.json'), 'utf8'));
+  assert.equal(state.outcome, 'success');
+  assert.equal(state.attempt, 2);
+  assert.equal(state.sha, second);
 });
 
 test('a formatter change outside the model edits still fails before the commit', (t) => {
@@ -227,19 +294,20 @@ test('a formatter change outside the model edits still fails before the commit',
   execFileSync(process.execPath, [script, 'apply'], { env });
   mkdirSync('.github', { recursive: true });
   writeFileSync('.github/leak.yml', 'changed');
-  const failed = spawnSync(process.execPath, [script, 'verify'], { env, encoding: 'utf8' });
+  const failed = spawnSync(process.execPath, [script, 'snapshot'], { env, encoding: 'utf8' });
   assert.notEqual(failed.status, 0);
   assert.match(failed.stderr, /Invalid file list/);
   assert.equal(git('log', '-1', '--format=%s'), 'fixture');
 });
 
-test('PR carries the specification, human approval, ticket closures and checked SHA', () => {
+test('PR carries the specification, human approval, ticket closures, attempt and checked SHA', () => {
   const text = prBody(
     readFileSync('.github/pull_request_template.md', 'utf8'),
     { number: 25, approval: 'https://example.org/approval', tickets: '#26, #27' },
     result,
     'abc123',
     'run',
+    { attempt: 2, formatted: ['page.md', 'new/file.md'] },
   );
   for (const field of [
     'Спецификация — #25',
@@ -247,6 +315,8 @@ test('PR carries the specification, human approval, ticket closures and checked 
     'Связанные тикеты — #26, #27',
     'Closes #26\nCloses #27',
     'abc123',
+    'Попытка 2 из 3',
+    'Форматтер изменил файлов: 2',
     result.summary,
     result.risk,
     result.rollback,
@@ -307,9 +377,12 @@ test('PR publication updates only the admitted branch and rejects a concurrent p
     GITHUB_RUN_ATTEMPT: '1',
     GITHUB_OUTPUT: join(root, 'output'),
   };
-  const run = (mode) => execFileSync(process.execPath, [script, mode], { env });
+  const run = (mode, extra = {}) =>
+    execFileSync(process.execPath, [script, mode], { env: { ...env, ...extra } });
   run('apply');
-  run('verify');
+  run('snapshot');
+  run('state', { FIX_OUTCOME: 'success', CHECK_OUTCOME: 'success' });
+  writeFileSync(join(root, 'artifact/state.json'), readFileSync(join(root, 'state.json'), 'utf8'));
   env.VERIFIED_SHA = git('rev-parse', 'HEAD');
   run('publish');
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'feature'), env.VERIFIED_SHA);

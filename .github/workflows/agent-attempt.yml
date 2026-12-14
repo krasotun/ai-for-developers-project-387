@@ -1,0 +1,302 @@
+name: Agent · Попытка реализации и проверки
+
+on:
+  workflow_call:
+    inputs:
+      attempt:
+        required: true
+        type: number
+      base-sha:
+        required: true
+        type: string
+      head-sha:
+        required: false
+        type: string
+        default: ''
+      trusted:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      approval:
+        required: false
+        type: string
+        default: ''
+      tickets:
+        required: false
+        type: string
+        default: ''
+      command-date:
+        required: true
+        type: string
+      branch:
+        required: false
+        type: string
+        default: ''
+      rerun-actor:
+        required: false
+        type: string
+        default: ''
+      candidate-sha:
+        required: false
+        type: string
+        default: ''
+      state-id:
+        required: false
+        type: string
+        default: ''
+    secrets:
+      DEEPSEEK_API_KEY:
+        required: true
+    outputs:
+      outcome:
+        value: ${{ jobs.result.outputs.outcome }}
+      state:
+        value: ${{ jobs.result.outputs.state }}
+      sha:
+        value: ${{ jobs.result.outputs.sha }}
+      attempt:
+        value: ${{ jobs.result.outputs.attempt }}
+      budget:
+        value: ${{ jobs.result.outputs.budget }}
+      used:
+        value: ${{ jobs.result.outputs.used }}
+      limit:
+        value: ${{ jobs.result.outputs.limit }}
+
+permissions: {}
+
+jobs:
+  model:
+    name: >-
+      ${{ inputs.head-sha != '' && inputs.attempt == 1
+        && format('Agent command PR-{0}', inputs.target)
+        || format('Модель · попытка {0}', inputs.attempt) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      reason: ${{ steps.invoke.outputs.reason }}
+      budget: ${{ steps.budget.outputs.allowed }}
+      used: ${{ steps.budget.outputs.used }}
+      limit: ${{ steps.budget.outputs.limit }}
+      prepare: ${{ steps.prepare.outcome }}
+      invoke: ${{ steps.invoke.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.trusted }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check permissions and target again
+        id: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RERUN_ACTOR: ${{ inputs.rerun-actor }}
+        run: node .github/scripts/agent-context.mjs command
+      - name: Check PR attempt budget
+        id: budget
+        if: inputs.attempt == 1 && steps.recheck.outputs.allowed == 'true' && inputs.head-sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.target }}
+        run: node .github/scripts/agent-budget.mjs command "$PR_NUMBER"
+      - name: Download previous attempt
+        if: inputs.attempt > 1
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ inputs.state-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/artifact
+      - name: Materialize previous candidate
+        id: materialize
+        if: inputs.attempt > 1 && steps.recheck.outputs.allowed == 'true'
+        env:
+          BASE_SHA: ${{ inputs.base-sha }}
+          CANDIDATE_SHA: ${{ inputs.candidate-sha }}
+          COMMAND_DATE: ${{ inputs.command-date }}
+          TARGET: ${{ inputs.target }}
+          TICKETS: ${{ inputs.tickets }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+        run: node .github/scripts/agent-publish.mjs materialize
+      - name: Prepare approved context
+        id: prepare
+        if: >-
+          steps.recheck.outputs.allowed == 'true' &&
+          steps.budget.outputs.allowed != 'false' &&
+          (inputs.attempt == 1 || steps.materialize.outcome == 'success')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+          BASE_SHA: ${{ inputs.base-sha }}
+          CANDIDATE_SHA: ${{ inputs.candidate-sha }}
+          APPROVAL: ${{ inputs.approval }}
+          TICKETS: ${{ inputs.tickets }}
+          COMMAND_DATE: ${{ inputs.command-date }}
+          BRANCH: ${{ inputs.branch }}
+          RERUN_ACTOR: ${{ inputs.rerun-actor }}
+          ATTEMPT: ${{ inputs.attempt }}
+          FAILURE_PATH: ${{ runner.temp }}/artifact/state.json
+        run: |
+          bash .github/scripts/install-agent-skills.sh "$RUNNER_TEMP/agent-config"
+          node .github/scripts/agent-publish.mjs collect
+      - name: Generate changes
+        id: invoke
+        if: steps.prepare.outcome == 'success'
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: bash .github/scripts/agent-invoke.sh 30m node .github/scripts/agent-model.mjs implement
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        if: steps.invoke.outcome == 'success'
+        with:
+          name: result-${{ inputs.attempt }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/changes.json
+          retention-days: 1
+          if-no-files-found: error
+
+  verify:
+    name: 'Проверки · попытка ${{ inputs.attempt }}'
+    needs: model
+    if: needs.model.outputs.artifact != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    services:
+      postgres:
+        image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_DB: calendar
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    outputs:
+      outcome: ${{ steps.state.outputs.outcome }}
+      state: ${{ steps.upload.outputs.artifact-id }}
+      sha: ${{ steps.snapshot.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.trusted }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          version: '2026.11.14'
+      - run: mise run deps
+      - name: Download model attempt
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ inputs.attempt == 1 && needs.model.outputs.artifact || format('{0},{1}', needs.model.outputs.artifact, inputs.state-id) }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/artifact
+      - name: Apply proposed edits
+        id: start
+        if: inputs.attempt == 1
+        env:
+          BASE_SHA: ${{ inputs.base-sha }}
+        run: node .github/scripts/agent-publish.mjs apply
+      - name: Resume previous candidate
+        id: resume
+        if: inputs.attempt > 1
+        env:
+          BASE_SHA: ${{ inputs.base-sha }}
+          CANDIDATE_SHA: ${{ inputs.candidate-sha }}
+          COMMAND_DATE: ${{ inputs.command-date }}
+          TARGET: ${{ inputs.target }}
+          TICKETS: ${{ inputs.tickets }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+        run: node .github/scripts/agent-publish.mjs resume
+      - name: Normalize formatting
+        id: fix
+        if: steps.start.outcome == 'success' || steps.resume.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mise run fix 2>&1 | tee "$RUNNER_TEMP/fix.log"
+      - name: Materialize candidate
+        id: snapshot
+        if: steps.fix.outcome == 'success' || steps.fix.outcome == 'failure'
+        env:
+          BASE_SHA: ${{ inputs.base-sha }}
+          ATTEMPT: ${{ inputs.attempt }}
+          COMMAND_DATE: ${{ inputs.command-date }}
+          TARGET: ${{ inputs.target }}
+          TICKETS: ${{ inputs.tickets }}
+          HEAD_SHA: ${{ inputs.head-sha }}
+        run: node .github/scripts/agent-publish.mjs snapshot
+      - name: Run checks
+        id: check
+        if: steps.fix.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mise run check 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - name: Record attempt state
+        id: state
+        if: steps.snapshot.outcome == 'success'
+        env:
+          ATTEMPT: ${{ inputs.attempt }}
+          FIX_OUTCOME: ${{ steps.fix.outcome }}
+          CHECK_OUTCOME: ${{ steps.check.outcome }}
+          FIX_LOG: ${{ runner.temp }}/fix.log
+          CHECK_LOG: ${{ runner.temp }}/check.log
+        run: node .github/scripts/agent-publish.mjs state
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        if: steps.state.outcome == 'success'
+        with:
+          name: state-${{ inputs.attempt }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/state.json
+          retention-days: 1
+          if-no-files-found: error
+
+  result:
+    name: 'Итог попытки ${{ inputs.attempt }}'
+    needs: [model, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+      state: ${{ steps.result.outputs.state }}
+      sha: ${{ steps.result.outputs.sha }}
+      attempt: ${{ steps.result.outputs.attempt }}
+      budget: ${{ steps.result.outputs.budget }}
+      used: ${{ steps.result.outputs.used }}
+      limit: ${{ steps.result.outputs.limit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.trusted }}
+          persist-credentials: false
+      - name: Resolve attempt outcome
+        id: result
+        env:
+          BUDGET: ${{ needs.model.outputs.budget }}
+          PREPARE: ${{ needs.model.outputs.prepare }}
+          MODEL: ${{ needs.model.outputs.invoke }}
+          MODEL_REASON: ${{ needs.model.outputs.reason }}
+          VERIFY: ${{ needs.verify.result }}
+          OUTCOME: ${{ needs.verify.outputs.outcome }}
+          STATE: ${{ needs.verify.outputs.state }}
+          SHA: ${{ needs.verify.outputs.sha }}
+          ATTEMPT: ${{ inputs.attempt }}
+          USED: ${{ needs.model.outputs.used }}
+          LIMIT: ${{ needs.model.outputs.limit }}
+        run: node .github/scripts/agent-attempt.mjs result
