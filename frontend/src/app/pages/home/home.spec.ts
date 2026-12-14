@@ -48,7 +48,9 @@ describe('Home (smoke)', () => {
     expect(list).not.toBeNull();
     expect(card?.querySelectorAll('.features-list li')).toHaveLength(3);
 
-    const adminLink = card?.querySelector<HTMLAnchorElement>('a[href="/admin"]');
+    const adminLinks = card?.querySelectorAll<HTMLAnchorElement>('a[href="/admin"]');
+    expect(adminLinks).toHaveLength(1);
+    const adminLink = adminLinks?.[0];
     expect(adminLink).not.toBeNull();
     expect(adminLink?.getAttribute('href')).toBe('/admin');
     expect(adminLink?.textContent).toContain(RU.home.adminLink);
