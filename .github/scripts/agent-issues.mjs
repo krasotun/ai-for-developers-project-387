@@ -42,6 +42,8 @@ function routeFor(issue, action, comment) {
   const body = comment.body.trimEnd();
   if (!prefix.test(body)) return null;
   const command = body.replace(prefix, '');
+  if (/^to-spec\b/i.test(command))
+    return ready || (waiting && issue.user.id === comment.user.id) ? { action: 'spec' } : null;
   if (/^(approve|implement-spec)\b/i.test(command)) {
     if (!ready) return null;
     if (/^implement-spec$/i.test(command)) return { action: 'implement' };
@@ -64,8 +66,20 @@ export async function issueRoute(payload, get, rerunActor) {
     (comment && comment.user.id !== current.user.id && !(await mayWrite(comment.user.login, get)))
   )
     return null;
-  if (['tickets', 'retriage'].includes(requested.action) && current.sub_issues_summary?.total)
+  if (
+    ['spec', 'tickets', 'retriage'].includes(requested.action) &&
+    current.sub_issues_summary?.total
+  )
     return null;
+  if (requested.action === 'tickets') {
+    const comments = await get(`issues/${issue.number}/comments?per_page=100`);
+    const spec = latestSpec(current, comments);
+    if (spec) {
+      if (comment.id <= spec.id || comment.body.trimEnd() !== spec.command) return null;
+      return { ...requested, issue: current, spec };
+    }
+    if (/^\/agent to-tickets [a-f0-9]{16}$/i.test(comment.body.trimEnd())) return null;
+  }
   return { ...requested, issue: current };
 }
 
@@ -122,9 +136,50 @@ function details(ticket) {
   ].join('\n');
 }
 
+const specPrefix = '## Спецификация · to-spec';
+function specCommand(issue, text) {
+  return '/agent to-tickets ' + digest([issue.number, issue.title, issue.body, text]);
+}
+
+export function specBody(issue, result) {
+  const sections = [
+    ['Проблема', result.problem],
+    ['Решение', result.solution],
+    ['Истории пользователей', result.stories],
+    ['Решения по реализации', result.implementation],
+    ['Проверки', result.tests],
+    ['Когда тест должен упасть', result.failure],
+    ['Что сохранить', result.preserve],
+    ['Вне задачи', result.exclusions],
+  ];
+  const text = [
+    specPrefix,
+    ...sections.map(([title, value]) => '### ' + title + '\n' + escapeText(line(value, 1200))),
+  ].join('\n\n');
+  return (
+    text +
+    '\n\nДля согласования спецификации и разбивки отправьте `' +
+    specCommand(issue, text) +
+    '`.'
+  );
+}
+
+export function latestSpec(issue, comments) {
+  const item = comments.findLast((c) => bot(c) && c.body.startsWith(specPrefix));
+  if (!item) return null;
+  const text = item.body.slice(0, item.body.lastIndexOf('\n\n'));
+  const command = specCommand(issue, text);
+  check(
+    item.body.endsWith('`' + command + '`.'),
+    'Specification or issue changed. Repeat to-spec.',
+  );
+  return { id: item.id, text, command };
+}
+
 const proposalPrefix = '<!-- agent-proposal ';
-export function proposalBody(issue, tickets, reason) {
+export function proposalBody(issue, tickets, reason, spec) {
   const plan = {
+    ...(spec && { specification: spec.id }),
     source: digest([issue.number, issue.title, issue.body]),
     reason: line(reason, 1200),
     tickets: validate(tickets),
@@ -160,7 +215,7 @@ function latestPlan(issue, comments) {
   const encoded = proposal.body.slice(proposalPrefix.length).split(' ')[0];
   const plan = JSON.parse(Buffer.from(encoded, 'base64').toString());
   check(
-    proposalBody(issue, plan.tickets, plan.reason) === proposal.body,
+    proposalBody(issue, plan.tickets, plan.reason, latestSpec(issue, comments)) === proposal.body,
     'Issue or proposal has changed. Request a fresh proposal.',
   );
   return { ...plan, id: digest(plan), proposal };

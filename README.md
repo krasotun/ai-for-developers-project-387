@@ -156,6 +156,9 @@ Docker-образ и публичное демо работают без вне�
 и [ревью](.github/workflows/agent-review.yml) используют прямой
 [API DeepSeek](https://api-docs.deepseek.com/quick_start/pricing).
 Модель `deepseek-flash` задана в [клиенте](.github/scripts/agent-model.mjs).
+Клиент отправляет запросы напрямую в Chat Completions. Сессии и полные
+диалоги не публикуются. Для проверки доступны комментарии, изменения в PR,
+логи Actions и загруженные артефакты.
 Отдельное приложение GitHub и установка CLI модели не требуются.
 
 ### Настройка
@@ -181,7 +184,9 @@ Docker-образ и публичное демо работают без вне�
 | --- | --- |
 | Открыта issue | Классификация по [правилам](docs/agents/triage-labels.md) |
 | Автор отвечает `/agent` с уточнением в `needs-info` или `ready-for-human` | Повторный триаж |
-| `/agent to-tickets` или `/agent` с замечаниями в `ready-for-agent` | Проект тикетов до публикации |
+| `/agent to-spec` | Проект спецификации по [навыку Мэтта Покока](https://github.com/mattpocock/skills/blob/abeeaf95660ba9e8b7c753eb38f441ca707a8823/skills/engineering/to-spec/SKILL.md) |
+| `/agent to-tickets <ID спецификации>` | Согласование опубликованной спецификации и запрос разбивки |
+| Без отдельного проекта спецификации — `/agent to-tickets` или `/agent` с замечаниями в `ready-for-agent` | Проект тикетов до публикации |
 | `/agent approve <ID>` | Публикация согласованных дочерних задач и зависимостей |
 | `/agent implement-spec` в родительской issue | Проверка согласования и реализация |
 | `/agent` с замечанием в обсуждении PR или под строкой diff | Исправление в текущей ветке PR |
