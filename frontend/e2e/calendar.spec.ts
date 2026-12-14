@@ -1,6 +1,20 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
+test('the features card opens the admin area', async ({ page }) => {
+  await page.goto('/');
+  const card = page.locator('.features-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Открыть админку' })).toHaveAttribute(
+    'href',
+    '/admin',
+  );
+  await card.getByRole('link', { name: 'Открыть админку' }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Админка' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Предстоящие записи' })).toBeVisible();
+});
+
 test('a booking appears in the Moscow schedule and leaves nonoverlapping slots available', async ({
   page: owner,
   context,
