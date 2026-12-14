@@ -13,7 +13,8 @@
       "choose": "Choose an event type and a convenient time.",
       "confirm": "Fast booking with confirmation and additional notes.",
       "manage": "Manage meeting types and see upcoming bookings in the admin area."
-    }
+    },
+    "adminLink": "Open admin"
   },
   "booking": {
     "title": "Book a call",
