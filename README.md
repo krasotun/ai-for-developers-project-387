@@ -394,11 +394,20 @@ PR не создаётся, а в задачу публикуется после
 выполните `git revert 0aeae0d` и повторите CI. Откат охватывает шаблон,
 стили, переводы и тесты. API и данные не менялись.
 
-[Первый запуск release-please после слияния](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49347706920)
+#### Результат release-please
+
+[Первый запуск после слияния №50](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49347706920)
 завершился со статусом `success`, но в журнале есть
 `untagged, merged release PRs outstanding`.
-Из-за незавершённого [выпуска №23](https://github.com/krasotun/ai-for-developers-project-387/pull/23) этот запуск
-не создал новый release-PR. Проверять нужно и журнал, и список открытых PR.
+Уже слитый [PR №23](https://github.com/krasotun/ai-for-developers-project-387/pull/23)
+оставался с меткой `autorelease: pending` без тега версии.
+
+На коммит слияния №23 поставили [тег v1.0.0](https://github.com/krasotun/ai-for-developers-project-387/tree/v1.0.0)
+и сняли метку. [Повторный запуск](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49349953185/attempts/2)
+создал [release-PR №52 для версии 1.1.0](https://github.com/krasotun/ai-for-developers-project-387/pull/52).
+В списке изменений есть переход в админку из №50 и ссылки на №47 и №49.
+Результат проверили по содержимому PR. Публикация GitHub Release отключена
+в [настройках workflow](.github/workflows/release-please.yml).
 
 ### Диагностика
 
