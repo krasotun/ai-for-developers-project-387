@@ -1,4 +1,4 @@
-name: Agent · Комментарии к issues и PR
+name: Agent - Комментарии к issues и PR
 run-name: >-
   ${{ (github.event.issue.pull_request || github.event.pull_request)
     && format('Agent command PR-{0}', github.event.issue.number || github.event.pull_request.number)

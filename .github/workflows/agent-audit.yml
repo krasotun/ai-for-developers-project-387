@@ -1,4 +1,4 @@
-name: agent-audit
+name: Agent - Аудит Lighthouse
 
 on:
   schedule:

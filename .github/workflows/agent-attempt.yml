@@ -1,4 +1,4 @@
-name: Agent · Попытка реализации и проверки
+name: Agent - Попытка реализации и проверки
 
 on:
   workflow_call:
