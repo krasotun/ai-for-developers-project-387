@@ -1,4 +1,4 @@
-name: release-please
+name: Agent - Подготовка релиза
 
 on:
   push:

@@ -1,4 +1,4 @@
-name: agent-review
+name: Agent - Ревью PR
 run-name: Agent review PR-${{ github.event.pull_request.number }}
 
 on:

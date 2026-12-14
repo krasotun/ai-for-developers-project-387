@@ -205,23 +205,45 @@ Docker-образ и публичное демо работают без вне�
 останавливают реализацию. Правила скиллов загружаются из
 [закреплённой ревизии](.github/scripts/install-agent-skills.sh).
 
-### Сводка по расписанию
+### Расписание GitHub Actions
 
-[Agent · Сводка по задачам](.github/workflows/agent-digest.yml) запускается
-по понедельникам в 06:23 UTC (09:23 МСК). Для ручного запуска выберите
-Actions → Agent · Сводка по задачам → Run workflow, ветку `main` и при
-необходимости укажите фокус разбора в поле `prompt`. Агент получает номера,
-заголовки, метки, дату обновления и число блокировок из последних 100 записей
-трекера, исключая PR. Отчёт появляется в Summary запуска. Задачи не меняются.
+Все три процесса запускаются еженедельно из `main`. Для ручного запуска
+откройте ссылку в таблице, нажмите **Run workflow** и выберите `main`.
+
+| Workflow | День | МСК | UTC | Результат |
+| --- | --- | --- | --- | --- |
+| [Agent - Проверка зависимостей](https://github.com/krasotun/ai-for-developers-project-387/actions/workflows/security.yml) | Понедельник | 08:17 | 05:17 | OSV-Scanner проверяет зависимости фронтенда без вызова DeepSeek |
+| [Agent - Сводка по задачам](https://github.com/krasotun/ai-for-developers-project-387/actions/workflows/agent-digest.yml) | Понедельник | 09:23 | 06:23 | DeepSeek публикует сводку в Summary |
+| [Agent - Аудит Lighthouse](https://github.com/krasotun/ai-for-developers-project-387/actions/workflows/agent-audit.yml) | Вторник | 14:00 | 11:00 | DeepSeek анализирует отчёт и предлагает действия. Для новой находки создаётся issue |
+
+### Отчёт о проверке аудита за 14 декабря 2026 года
+
+Оба запуска выполнены вручную из `main` на одном коммите
+[`e0d1bd5`](https://github.com/krasotun/ai-for-developers-project-387/commit/e0d1bd52e83e6b23dc7e0337474928b8a8f7f23b).
+В обоих запусках успешно завершились `report` и `analyze`.
+Вывод DeepSeek доступен в **Summary**, отчёт — в **Artifacts → lighthouse-report**.
+
+1. [Первый запуск (`demo`)](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49338908037)
+   сохранил учебный отчёт с LCP 5200 мс и создал [задачу #45](https://github.com/krasotun/ai-for-developers-project-387/issues/45).
+   Значение синтетическое, дефект приложения не подтверждён.
+2. [Повторный запуск (`replay`)](https://github.com/krasotun/ai-for-developers-project-387/actions/runs/49339017146)
+   повторно проанализировал тот же файл. В трекере осталась одна задача по находке.
+
+Оба файла `page.report.json` побайтово совпали. Их SHA-256 —
+`500c6b79df81b16620ade352e7368a03407740086035c5c84f6f4a85dc7f5752`.
+
+### Сводка по задачам
+
+При ручном запуске можно указать фокус разбора в поле `prompt`. Агент получает
+номера, заголовки, метки, дату обновления и число блокировок из последних
+100 записей трекера, исключая PR. Задачи не меняются.
 
 ### Еженедельный аудит Lighthouse
 
-[Аудит с DeepSeek](https://github.com/krasotun/ai-for-developers-project-387/actions/workflows/agent-audit.yml)
-запускается из `main` по вторникам в 11:00 UTC (14:00 МСК).
-Для ручного запуска откройте **Run workflow**, выберите `main` и режим.
+По расписанию используется режим `live`. При ручном запуске доступны три режима.
 
 - `live` — мобильный замер [страницы бронирования](https://hexlet-calendar-386-q0p0.onrender.com/booking).
-  Этот режим работает и по расписанию. Переменная репозитория `APP_URL`
+  Переменная репозитория `APP_URL`
   позволяет указать другую публичную HTTPS-страницу без параметров и фрагмента.
 - `demo` — учебный отчёт с LCP 5200 мс. Синтетические данные явно отмечены
   в отчёте, выводе и задаче. Они не подтверждают дефект приложения.

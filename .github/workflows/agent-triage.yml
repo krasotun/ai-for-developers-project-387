@@ -1,4 +1,4 @@
-name: Agent · Триаж и тикеты
+name: Agent - Триаж и тикеты
 run-name: 'Первичный триаж · Issue #${{ github.event.issue.number }}'
 
 on:

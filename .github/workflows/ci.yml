@@ -1,4 +1,4 @@
-name: ci
+name: Agent - Проверки CI
 
 on:
   push:
