@@ -1,17 +1,34 @@
 import { projectDocs } from './agent-docs.mjs';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { admit } from './agent-context.mjs';
 import { getIssueData } from './agent-issues.mjs';
-import { applyChanges, readFileList, worktreeChanges, writeTree } from './agent-changes.mjs';
+import { MAX_ATTEMPTS, buildState } from './agent-attempt.mjs';
+import {
+  applyChanges,
+  changedPaths,
+  commitTitle,
+  commitTree,
+  readFileList,
+  stripResult,
+  worktreeChanges,
+} from './agent-changes.mjs';
+import { diagnose } from './agent-diagnostics.mjs';
 import { git } from './agent-source.mjs';
 import { event, output } from './github-api.mjs';
 
 const env = process.env;
 const temp = (name) => join(env.RUNNER_TEMP, name);
 const read = (path) => readFileSync(path, 'utf8');
+const readJson = (path) => JSON.parse(read(path));
+const commitOptions = () => ({
+  date: env.COMMAND_DATE,
+  target: env.TARGET,
+  tickets: env.TICKETS,
+  headSha: env.HEAD_SHA,
+});
 
 async function target() {
   const payload = event();
@@ -57,8 +74,22 @@ async function collect() {
   const skills = ['implement-spec', 'tdd', 'code-review']
     .map((name) => read(temp('agent-config/skills/' + name + '/SKILL.md')))
     .join('\n');
+  const attempt = Number(env.ATTEMPT || 1);
+  const state =
+    env.FAILURE_PATH && existsSync(env.FAILURE_PATH) ? readJson(env.FAILURE_PATH) : null;
+  if (attempt > 1 && !state) throw new Error('Missing previous attempt state');
+  const failure = state?.failure
+    ? {
+        kind: state.failure.kind,
+        tasks: Array.isArray(state.failure.tasks) ? state.failure.tasks.slice(0, 10) : [],
+        excerpt: String(state.failure.excerpt ?? '').slice(0, 8000),
+      }
+    : null;
   const data = {
-    sha: env.BASE_SHA,
+    sha: env.CANDIDATE_SHA || env.BASE_SHA,
+    attempt,
+    failure,
+    previous: state?.result?.summary ?? '',
     instructions: projectDocs(),
     discussion: current.sha
       ? getIssueData('issues/' + current.number + '/comments?per_page=100')
@@ -76,12 +107,24 @@ async function collect() {
   writeFileSync(temp('task.json'), JSON.stringify(data));
 }
 
-export function prBody(template, target, result, sha, run) {
+export function prBody(template, target, result, sha, run, state = {}, maxAttempts = MAX_ATTEMPTS) {
   const ref = '#' + target.number;
   const closes = target.tickets
     .split(', ')
+    .filter(Boolean)
     .map((ticket) => 'Closes ' + ticket)
     .join('\n');
+  const attempt = state.attempt ?? 1;
+  const formatted = state.formatted?.length
+    ? 'Форматтер изменил файлов: ' +
+      state.formatted.length +
+      ' — ' +
+      state.formatted
+        .slice(0, 10)
+        .map((path) => '`' + path + '`')
+        .join(', ') +
+      (state.formatted.length > 10 ? ', …' : '')
+    : 'Форматтер не менял файлы.';
   return template
     .replace('Исходное обращение —', 'Исходное обращение — ' + ref)
     .replace('Спецификация —', 'Спецификация — ' + ref)
@@ -90,14 +133,26 @@ export function prBody(template, target, result, sha, run) {
     .replace(/<!-- Добавьте Closes .*?-->/, closes)
     .replace('## Что изменилось', () => '## Что изменилось\n\n' + result.summary)
     .replace(
-      '### Отказ и успешный прогон',
-      '| Проект | `mise run check` | Успех | ' +
+      '| -------- | ------- | --------- | --- | ------ |',
+      '| -------- | ------- | --------- | --- | ------ |\n| Попытка ' +
+        attempt +
+        ' из ' +
+        maxAttempts +
+        ' | `mise run check` | Успех | ' +
         sha +
         ' | [Прогон](' +
         run +
-        ') |\n\n### Отказ и успешный прогон\n\n[Журнал проверки](' +
+        ') |',
+    )
+    .replace(
+      '### Отказ и успешный прогон',
+      '### Отказ и успешный прогон\n\n' +
+        formatted +
+        '. Попытки 1–' +
+        attempt +
+        ' — в [журнале запуска](' +
         run +
-        ')',
+        ').',
     )
     .replace('Head SHA —', 'Head SHA — ' + sha)
     .replace('Артефакт —', 'Артефакт — ожидается проверка человеком после CI')
@@ -105,32 +160,78 @@ export function prBody(template, target, result, sha, run) {
     .replace(/Укажите способ отмены[^\n]+/, () => result.rollback);
 }
 
-function commit(tree) {
-  const title = env.HEAD_SHA
-    ? 'fix(pr): address feedback on #' + env.TARGET
-    : 'feat(agent): implement approved specification #' + env.TARGET;
-  const message = [
-    title,
-    ...env.TICKETS.split(', ')
-      .filter(Boolean)
-      .map((n) => 'Closes ' + n),
-  ].join('\n\n');
-  // Identical inputs produce the same commit on both runners.
-  const date = env.COMMAND_DATE;
-  const identity = { ...env };
-  for (const role of ['AUTHOR', 'COMMITTER']) {
-    identity['GIT_' + role + '_NAME'] = 'github-actions[bot]';
-    identity['GIT_' + role + '_EMAIL'] = '41898282+github-actions[bot]@users.noreply.github.com';
-    identity['GIT_' + role + '_DATE'] = date;
-  }
-  const sha = execFileSync('git', ['commit-tree', tree, '-p', env.BASE_SHA, '-m', message], {
-    env: identity,
-    encoding: 'utf8',
-  }).trim();
-  return { sha, title };
+function baseline() {
+  writeFileSync(temp('before.json'), JSON.stringify([...worktreeChanges(env.BASE_SHA)]));
 }
 
-async function publish(result, sha, title) {
+function materialize() {
+  const state = readJson(temp('artifact/state.json'));
+  if (state.baseSha !== env.BASE_SHA) throw new Error('Candidate base mismatch');
+  const sha = commitTree(env.BASE_SHA, readFileList(state.files), commitOptions());
+  if (sha !== env.CANDIDATE_SHA) throw new Error('Candidate SHA mismatch');
+  return sha;
+}
+
+function apply() {
+  // Only the model response may differ from the base commit: the snapshot below captures all of it.
+  if (git('status', '--porcelain', '--untracked-files=no').trim())
+    throw new Error('Base checkout changed');
+  // The trusted checkout may be main while a PR command edits the PR head: verify exactly the base.
+  git('checkout', '--force', '--detach', env.BASE_SHA);
+  applyChanges(env.BASE_SHA, readJson(temp('artifact/changes.json')));
+  baseline();
+}
+
+function resume() {
+  const sha = materialize();
+  git('checkout', '--force', '--detach', sha);
+  applyChanges(sha, readJson(temp('artifact/changes.json')));
+  baseline();
+}
+
+function snapshot() {
+  const before = readFileList(readJson(temp('before.json')));
+  const after = worktreeChanges(env.BASE_SHA);
+  const formatted = changedPaths(before, after);
+  const sha = commitTree(env.BASE_SHA, after, commitOptions());
+  // Keep the verified tree in the worktree so the check runs on exactly the snapshot.
+  git('checkout', '--force', '--detach', sha);
+  const candidate = {
+    attempt: Number(env.ATTEMPT || 1),
+    baseSha: env.BASE_SHA,
+    sha,
+    files: [...after],
+    result: stripResult(readJson(temp('artifact/changes.json'))),
+    formatted,
+  };
+  writeFileSync(temp('candidate.json'), JSON.stringify(candidate));
+  output({ sha });
+}
+
+function logText(path) {
+  try {
+    return path && existsSync(path) ? readFileSync(path, 'utf8') : '';
+  } catch {
+    return '';
+  }
+}
+
+function failure() {
+  const fixFailed = env.FIX_OUTCOME !== 'success';
+  const checkFailed = env.CHECK_OUTCOME !== 'success';
+  if (!fixFailed && !checkFailed) return null;
+  const kind = fixFailed ? 'fix' : 'check';
+  return { kind, exitCode: 1, ...diagnose(logText(fixFailed ? env.FIX_LOG : env.CHECK_LOG)) };
+}
+
+function state() {
+  const candidate = readJson(temp('candidate.json'));
+  const value = buildState(candidate, failure());
+  writeFileSync(temp('state.json'), JSON.stringify(value));
+  output({ outcome: value.outcome });
+}
+
+async function publish(result, sha, title, value) {
   if (sha !== env.VERIFIED_SHA) throw new Error('Unverified change');
   const current = await target();
   const repo = env.GITHUB_REPOSITORY;
@@ -148,7 +249,15 @@ async function publish(result, sha, title) {
   const run = env.GITHUB_SERVER_URL + '/' + repo + '/actions/runs/' + env.GITHUB_RUN_ID;
   writeFileSync(
     temp('pr.md'),
-    prBody(read('.github/pull_request_template.md'), current, result, sha, run),
+    prBody(
+      read('.github/pull_request_template.md'),
+      current,
+      result,
+      sha,
+      run,
+      value,
+      Number(env.MAX_ATTEMPTS || MAX_ATTEMPTS),
+    ),
   );
   const url = gh(
     'pr',
@@ -170,22 +279,15 @@ async function publish(result, sha, title) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
   if (mode === 'collect') await collect();
-  else if (mode === 'apply') {
-    // Only the model response may differ from the base commit: the snapshot below captures all of it.
-    if (git('status', '--porcelain', '--untracked-files=no').trim())
-      throw new Error('Base checkout changed');
-    applyChanges(env.BASE_SHA, JSON.parse(read(temp('artifact/changes.json'))));
-  } else if (mode === 'verify') {
-    // Formatting tools rewrote the checkout: commit and verify exactly that normalized tree.
-    const changes = worktreeChanges(env.BASE_SHA);
-    writeFileSync(temp('artifact/files.json'), JSON.stringify([...changes]));
-    const { sha } = commit(writeTree(env.BASE_SHA, changes));
-    git('checkout', '--force', '--detach', sha);
-    output({ sha });
-  } else if (mode === 'publish') {
-    const result = JSON.parse(read(temp('artifact/changes.json')));
-    const changes = readFileList(JSON.parse(read(temp('artifact/files.json'))));
-    const { sha, title } = commit(writeTree(env.BASE_SHA, changes));
-    await publish(result, sha, title);
+  else if (mode === 'apply') apply();
+  else if (mode === 'materialize') materialize();
+  else if (mode === 'resume') resume();
+  else if (mode === 'snapshot') snapshot();
+  else if (mode === 'state') state();
+  else if (mode === 'publish') {
+    const value = readJson(temp('artifact/state.json'));
+    if (value.sha !== env.VERIFIED_SHA) throw new Error('Unverified change');
+    const sha = commitTree(env.BASE_SHA, readFileList(value.files), commitOptions());
+    await publish(value.result, sha, commitTitle(commitOptions()), value);
   } else throw new Error('Unexpected mode');
 }
