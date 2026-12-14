@@ -15,6 +15,25 @@ test('the features card opens the admin area', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Предстоящие записи' })).toBeVisible();
 });
 
+test('the card admin link opens the admin area from the keyboard', async ({ page }) => {
+  await page.goto('/');
+  const link = page.locator('.features-card').getByRole('link', { name: 'Открыть админку' });
+  await expect(link).toHaveAttribute('href', '/admin');
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole('region', { name: 'Предстоящие записи' })).toBeVisible();
+});
+
+test('the hero call to action opens the booking page', async ({ page }) => {
+  await page.goto('/');
+  const link = page.locator('main').getByRole('link', { name: 'Записаться' });
+  await expect(link).toHaveAttribute('href', '/booking');
+  await link.click();
+  await expect(page).toHaveURL(/\/booking$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Запись' })).toBeVisible();
+});
+
 test('a booking appears in the Moscow schedule and leaves nonoverlapping slots available', async ({
   page: owner,
   context,
