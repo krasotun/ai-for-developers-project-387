@@ -191,7 +191,8 @@ jobs:
 
   publish:
     needs: [gate, decide]
-    if: needs.decide.outputs.decision == 'success'
+    # A job that transitively needs a skipped job must opt in with a status function.
+    if: always() && needs.decide.outputs.decision == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
