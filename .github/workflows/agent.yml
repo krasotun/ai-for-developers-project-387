@@ -164,7 +164,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      status: ${{ steps.decide.outputs.status }}
+      decision: ${{ steps.decide.outputs.decision }}
       state: ${{ steps.decide.outputs.state }}
       sha: ${{ steps.decide.outputs.sha }}
       ran: ${{ steps.decide.outputs.ran }}
@@ -191,7 +191,7 @@ jobs:
 
   publish:
     needs: [gate, decide]
-    if: needs.decide.outputs.status == 'success'
+    if: needs.decide.outputs.decision == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -226,10 +226,10 @@ jobs:
     name: Отчёт о прерывании работы
     needs: [gate, attempt1, attempt2, attempt3, decide, publish]
     if: >-
-      !cancelled() &&
+      always() && !cancelled() &&
       (needs.gate.result == 'failure' ||
         (needs.gate.outputs.allowed == 'true' &&
-          (failure() || needs.decide.outputs.status != 'success')))
+          (failure() || needs.decide.outputs.decision != 'success')))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -253,7 +253,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ROLE: command
-          STATUS: ${{ needs.decide.outputs.status }}
+          STATUS: ${{ needs.decide.outputs.decision }}
           RAN: ${{ needs.decide.outputs.ran }}
           MAX_ATTEMPTS: '3'
           TARGET: ${{ needs.gate.outputs.number }}

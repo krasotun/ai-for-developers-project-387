@@ -91,3 +91,28 @@ test('the result mode separates an unprepared attempt from a provider failure', 
   assert.match(text, /outcome=success/);
   assert.match(text, /state=s2/);
 });
+
+test('decide publishes a decision key, not a reserved status key', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-attempt-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = resolve('.github/scripts/agent-attempt.mjs');
+  const output = join(root, 'output');
+  writeFileSync(output, '');
+  execFileSync(process.execPath, [script, 'decide'], {
+    env: {
+      ...process.env,
+      GITHUB_OUTPUT: output,
+      GATE: 'success',
+      A1_OUTCOME: 'success',
+      A1_STATE: 's1',
+      A1_SHA: '1',
+    },
+  });
+  const text = readFileSync(output, 'utf8');
+  // GitHub silently drops a job output named "status", so the workflow reads "decision".
+  assert.match(text, /decision=success/);
+  assert.doesNotMatch(text, /^status=/m);
+  assert.match(text, /state=s1/);
+  assert.match(text, /sha=1/);
+  assert.match(text, /ran=1/);
+});
